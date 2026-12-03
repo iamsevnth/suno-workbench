@@ -168,7 +168,11 @@ export default function PromptCard({ prompt, onCopy, sourceText, changedFromFirs
         <AiReword prompt={view.text === prompt.styles ? prompt : { ...prompt, styles: view.text }}
           onCopy={onCopy} modelReady={ai.modelReady} onAllowDownload={ai.allowDownload} />
       )}
-      <AssistantHandoff prompt={prompt} styles={view.text} onUse={(text) => setView({ text, source: "assistant", wording: view.wording, seen: view.seen })} />
+      {/* An answer that is exactly the engine's wording is the engine's wording again, not an assistant's. */}
+      <AssistantHandoff prompt={prompt} styles={view.text} onUse={(text) =>
+        setView(text === prompt.styles
+          ? { text, source: "engine", wording: view.wording, seen: view.seen }
+          : { text, source: "assistant", wording: view.wording, seen: view.seen })} />
 
       <button
         type="button"

@@ -116,4 +116,10 @@ describe("PR #61 review", () => {
     assert.doesNotThrow(() => recheckWordings({ 0: { text: good.text, source: "rephrase", wording: good.wording }, 1: { text: reorder(prompt.styles), source: "assistant" } }, [broken, broken]));
     assert.deepEqual(recheckWordings({ 0: { text: good.text, source: "rephrase", wording: good.wording } }, [broken]), {});
   });
+
+  it("a genre the engine's original names plainly is not \"added\" when the answer adds context to it", () => {
+    const [p] = generateStylesPrompts("house, uplifting, piano", { count: 1, seed: 7 }).prompts;
+    assert.match(p.styles, /^House at /);
+    assert.deepEqual(addedGenres(p.styles.replace(/^House at/, "House production at"), p.styles), []);
+  });
 });

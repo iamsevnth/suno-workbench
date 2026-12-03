@@ -121,8 +121,10 @@ export function addedGenres(text: string, original: string): string[] {
   const before = neutral(original);
   const after = neutral(text);
   const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const has = (t: string, name: string) =>
-    new RegExp(`(?<![a-z0-9&])${esc(name)}${AMBIGUOUS_GENRES.has(name) ? GENRE_CONTEXT : ""}(?![a-z0-9&])`).test(t);
+  // The answer needs genre context for an ambiguous word; the engine's original only needs the word itself
+  // ("House at 124 BPM" already has house, so "House production" adds nothing).
+  const has = (t: string, name: string, needContext: boolean) =>
+    new RegExp(`(?<![a-z0-9&])${esc(name)}${needContext && AMBIGUOUS_GENRES.has(name) ? GENRE_CONTEXT : ""}(?![a-z0-9&])`).test(t);
   // Canonical names and every alias the library recognizes ("ghouse", "drum & bass"), plus common genre words.
   const vocabulary = [...allStyles().flatMap((g) => [g.name, ...(g.aliases ?? [])]), ...COMMON_GENRES]
     .filter((n) => !/\d/.test(n) && n.trim().length > 2)
@@ -131,7 +133,7 @@ export function addedGenres(text: string, original: string): string[] {
   const found: string[] = [];
   for (const name of new Set(vocabulary)) {
     if (found.some((f) => f.includes(name))) continue;
-    if (has(after, name) && !has(before, name)) found.push(name);
+    if (has(after, name, true) && !has(before, name, false)) found.push(name);
   }
   return found;
 }

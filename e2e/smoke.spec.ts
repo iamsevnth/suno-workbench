@@ -378,3 +378,21 @@ test('Reword with your own assistant: copy a request, paste the answer, and only
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.length} node(s)`)).toEqual([]);
 });
+
+test("An assistant answer that is exactly the engine's wording shows as the engine's wording again", async ({ page }) => {
+  await page.addInitScript(() => { delete (window as unknown as { LanguageModel?: unknown }).LanguageModel; });
+  await page.goto(ROUTE_PATHS.styles);
+  await page.getByLabel('Your Creative Brief').fill('house, uplifting, piano');
+  await page.getByRole('button', { name: 'Generate Styles' }).click();
+  const original = (await page.getByTestId('prompt-text').first().textContent()) ?? '';
+  await page.getByTestId('rephrase').first().click();
+  const handoff = page.getByTestId('assistant-handoff').first();
+  await handoff.locator('summary').click();
+  await handoff.getByLabel("2. Paste the assistant's answer").fill(original);
+  await handoff.getByRole('button', { name: 'Check Answer' }).click();
+  await handoff.getByRole('button', { name: 'Use This Wording' }).click();
+  await expect(page.getByTestId('engine-badge').first()).toHaveText('Workbench engine · no AI');
+  await expect(page.getByTestId('results-ai-status')).toHaveText('No AI Used');
+  await page.reload();
+  await expect(page.getByTestId('prompt-text').first()).toHaveText(original);
+});
