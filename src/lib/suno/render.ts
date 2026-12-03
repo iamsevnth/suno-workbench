@@ -141,12 +141,19 @@ export function vocalPortion(styles: string, plan: SonicPlan): number {
 
 /** The engine's own vocal sentence (or native "with <vocal>" clause) in the text; 0 when it isn't there. */
 export function engineVocalPortion(styles: string, plan: SonicPlan): number {
-  if (plan.vocals.present === false) return 0;
+  const found = engineVocalText(styles, plan);
+  return found ? (plan.native ? "with ".length + found.length : found.length) : 0;
+}
+
+/** The text of the engine's own vocal sentence (native: the vocal line) as it appears in `styles`, or "". */
+export function engineVocalText(styles: string, plan: SonicPlan): string {
+  if (plan.vocals.present === false) return "";
   if (plan.native) {
     const v = plan.native.sections.vocal?.[0];
-    return v && styles.toLowerCase().includes(v.toLowerCase()) ? "with ".length + v.length : 0;
+    const at = v ? styles.toLowerCase().indexOf(v.toLowerCase()) : -1;
+    return v && at >= 0 ? styles.slice(at, at + v.length) : "";
   }
-  return VOCAL_SENTENCE.exec(styles)?.[0].length ?? 0;
+  return VOCAL_SENTENCE.exec(styles)?.[0] ?? "";
 }
 
 const VOCAL_TERMS =

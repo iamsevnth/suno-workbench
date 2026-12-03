@@ -1,0 +1,68 @@
+/** Regression tests for the Codex review of PR #61 (v5.8.1). */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { generateStylesPrompts } from "../src/lib/suno/generate.ts";
+import { addedGenres, checkAiRewrite } from "../src/lib/ai/check.ts";
+import { rephrase } from "../src/lib/suno/rephrase.ts";
+import { recheckWordings } from "../src/hooks/useStylesWorkbench.ts";
+
+const reorder = (t: string) => t.split(/(?<=\.)\s+/).reverse().join(" ");
+
+describe("PR #61 review", () => {
+  it("a reworded engine vocal sentence is counted once, not twice", () => {
+    for (const length of ["detailed", "tight"] as const) {
+      for (const p of generateStylesPrompts("melodic dubstep, emotional, female vocals", { count: 3, seed: 7, length }).prompts) {
+        if (p.plan.native) continue;
+        // Keep the engine's opener but change a word inside the vocal sentence.
+        const changed = p.styles.replace(/((?:Vocal performance features|Lead vocals deliver|Vocals center on|Vocal delivery showcases|Topline features) [^.]*?)\b(airy|breathy|soft|intimate|clear|warm)\b/i, "$1gentle");
+        if (changed === p.styles) continue;
+        const r = checkAiRewrite(reorder(changed), p);
+        assert.ok(!r.problems.some((x) => /vocal description/.test(x)), `${length}: ${r.problems.join("; ")}`);
+      }
+    }
+  });
+
+  it("faithful rewordings and Rephrase outputs pass the vocal check, native prompts included", () => {
+    for (const b of ["house, uplifting, piano", "UKG dubstep, dark", "neo soul, smoky female vocals", "Trap + UKG Dubstep, dark, female vocals"]) {
+      for (const length of ["detailed", "tight"] as const) {
+        for (const p of generateStylesPrompts(b, { count: 3, seed: 7, length }).prompts) {
+          for (const t of [reorder(p.styles), rephrase(p)?.text]) {
+            if (!t) continue;
+            const r = checkAiRewrite(t, p);
+            assert.equal(r.ok, true, `${b} ${length}: ${r.problems.join("; ")}`);
+          }
+        }
+      }
+    }
+  });
+
+  it("an added genre written as a library alias is caught", () => {
+    const p = generateStylesPrompts("melodic dubstep, emotional, female vocals", { count: 1, seed: 7 }).prompts[0];
+    assert.ok(addedGenres(`${p.styles} With a ghouse bounce.`, p.styles).length > 0);
+    assert.ok(addedGenres(`${p.styles} With drum & bass energy.`, p.styles).includes("drum and bass"));
+  });
+
+  it("a restored rephrase must be exactly what the engine renders for its wording number", () => {
+    const prompts = generateStylesPrompts("house, uplifting, piano", { count: 1, seed: 7 }).prompts;
+    const good = rephrase(prompts[0]);
+    assert.ok(good);
+    assert.deepEqual(Object.keys(recheckWordings({ 0: { text: good.text, source: "rephrase", wording: good.wording } }, prompts)), ["0"]);
+    // Edited but still within the length and anchor checks: dropped, because the engine never wrote it.
+    const edited = good.text.replace(/\bwarm\b/, "cold");
+    assert.notEqual(edited, good.text);
+    assert.deepEqual(recheckWordings({ 0: { text: edited, source: "rephrase", wording: good.wording } }, prompts), {});
+    // No wording number (an older saved session): dropped.
+    assert.deepEqual(recheckWordings({ 0: { text: good.text, source: "rephrase" } }, prompts), {});
+  });
+
+  it("a reference or feel BPM does not settle conflicting genre tempos", () => {
+    const brief = "Reference loop at 100 BPM; 138 UKG Dubstep with 142 Bass, dark";
+    const r = generateStylesPrompts(brief, { count: 1, seed: 7 });
+    assert.ok(r.parsed.genreNotes?.some((n) => /two tempos through genre names \(138 and 142\)/.test(n)), JSON.stringify(r.parsed.genreNotes));
+    assert.notEqual(r.parsed.bpm, 100);
+    // A target BPM still wins and needs no note.
+    const t = generateStylesPrompts("138 UKG Dubstep with 142 Bass, dark, 140 BPM", { count: 1, seed: 7 });
+    assert.equal(t.parsed.bpm, 140);
+    assert.ok(!t.parsed.genreNotes?.some((n) => /two tempos/.test(n)));
+  });
+});

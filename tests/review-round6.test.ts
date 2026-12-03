@@ -81,13 +81,13 @@ describe("saved sessions", () => {
     assert.ok(good);
     const answer = reorder(prompts[1].styles);
     const kept = recheckWordings({
-      0: { text: good.text, source: "rephrase" },
+      0: { text: good.text, source: "rephrase", wording: good.wording },
       1: { text: answer, source: "assistant" },
-      2: { text: good.text, source: "rephrase" },
+      2: { text: good.text, source: "rephrase", wording: good.wording },
     }, prompts);
     assert.deepEqual(Object.keys(kept), ["0", "1"]);
     const tampered = recheckWordings({
-      0: { text: `${good.text} Techno influence with 140 BPM.`, source: "rephrase" },
+      0: { text: `${good.text} Techno influence with 140 BPM.`, source: "rephrase", wording: good.wording },
       1: { text: "No drums.", source: "assistant" },
     }, prompts);
     assert.deepEqual(tampered, {});

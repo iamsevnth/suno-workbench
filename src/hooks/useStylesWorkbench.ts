@@ -17,7 +17,7 @@ import { pickSuggestions, SURPRISE_BRIEF } from "../lib/suno/suggestions.ts";
 import { historyFileStamp } from "../lib/suno/title-case.ts";
 import { GenerateResult, HistoryEntry, PromptCandidate, PromptLength } from "../lib/suno/types.ts";
 import { formatAllPromptsTxt } from "../lib/suno/v6.ts";
-import { formatTitle } from "../lib/suno/render.ts";
+import { formatTitle, renderStyles } from "../lib/suno/render.ts";
 import { rephraseAcceptable } from "../lib/suno/rephrase.ts";
 import { checkAiRewrite } from "../lib/ai/check.ts";
 
@@ -25,6 +25,8 @@ import { checkAiRewrite } from "../lib/ai/check.ts";
 export interface ActiveWording {
   text: string;
   source: "rephrase" | "assistant";
+  /** For a rephrase: the wording number the engine rendered it with, so a restored one can be rendered again. */
+  wording?: number;
 }
 
 const STORAGE_KEY = "suno-styles-generator:v1";
@@ -97,8 +99,10 @@ export function recheckWordings(wordings: Record<number, ActiveWording>, prompts
   for (const [k, w] of Object.entries(wordings)) {
     const prompt = prompts[Number(k)];
     if (!prompt) continue;
+    // A rephrase must be exactly what the engine renders for its wording number; an assistant answer must pass
+    // the AI wording checks again.
     const ok = w.source === "rephrase"
-      ? rephraseAcceptable(w.text, prompt)
+      ? w.wording != null && w.wording > 0 && renderStyles(prompt.plan, w.wording) === w.text && rephraseAcceptable(w.text, prompt)
       : (() => { const r = checkAiRewrite(w.text, prompt); return r.ok && r.text === w.text; })();
     if (ok) out[Number(k)] = w;
   }
@@ -113,7 +117,10 @@ function readWordings(v: unknown): Record<number, ActiveWording> {
     const i = Number(k);
     if (!Number.isInteger(i) || i < 0 || typeof w !== "object" || w === null) continue;
     const { text, source } = w as Record<string, unknown>;
-    if (typeof text === "string" && text && (source === "rephrase" || source === "assistant")) out[i] = { text, source };
+    const { wording } = w as Record<string, unknown>;
+    if (typeof text === "string" && text && (source === "rephrase" || source === "assistant")) {
+      out[i] = { text, source, ...(Number.isInteger(wording) ? { wording: wording as number } : {}) };
+    }
   }
   return out;
 }
