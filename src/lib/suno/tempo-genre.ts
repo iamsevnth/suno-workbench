@@ -181,12 +181,15 @@ export function briefTempoFromGenre(brief: string): number | undefined {
  * context ("Reference loop: 138 UKG Dubstep", "sampled from 138 Bass", "feels like 142 Bass") is not a target,
  * the same roles the BPM reader gives "reference loop at 100 BPM".
  */
+const TARGET_MARKER = /\b(?:target(?:s|ing|ed)?|aim(?:s|ing|ed)?|destination|final|output|make it|set (?:it )?(?:to|at)|go(?:ing)? for|land(?:s|ing)? (?:on|at))\b/;
+
 export function briefTempoGenreTargets(brief: string): number[] {
   const targets = findAll(brief)
     .filter((f) => {
       const prior = brief.slice(Math.max(0, f.index - 70), f.index).toLowerCase();
-      const context = /\b(?:source|original|reference|sample[sd]?|sampled|loop|stems?|feels? like|perceived|half[- ]?time feel)\b[^.;\n]{0,55}$/.test(prior);
-      return !context;
+      const context = /\b(?:source|original|reference|sample[sd]?|sampled|loop|stems?|feels? like|perceived|half[- ]?time feel)\b([^.;\n]{0,55})$/.exec(prior);
+      // A target marker after the context wording ("Reference loop for texture, but target 138 UKG Dubstep") wins.
+      return !context || TARGET_MARKER.test(context[1]);
     })
     .map((f) => Number(/(1[34]\d)/.exec(f.match[0])?.[1]))
     .filter((n) => Number.isFinite(n) && n !== TEMPO_WINDOW.home && inTempoWindow(n));

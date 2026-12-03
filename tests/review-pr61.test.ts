@@ -6,6 +6,7 @@ import { addedGenres, checkAiRewrite } from "../src/lib/ai/check.ts";
 import { checkAssistantAnswer } from "../src/lib/ai/handoff.ts";
 import { rephrase } from "../src/lib/suno/rephrase.ts";
 import { vocalPortion } from "../src/lib/suno/render.ts";
+import { briefTempoGenreTargets } from "../src/lib/suno/tempo-genre.ts";
 import { readWordings, recheckWordings } from "../src/hooks/useStylesWorkbench.ts";
 
 const reorder = (t: string) => t.split(/(?<=\.)\s+/).reverse().join(" ");
@@ -187,5 +188,21 @@ describe("PR #61 review", () => {
         assert.ok(vocalPortion(p.styles, p.plan) / p.styles.length <= 0.15, `seed ${seed}`);
       }
     }
+  });
+  it("delivery wording added beside a kept native vocal line counts toward the cap", () => {
+    const p = generateStylesPrompts("melodic dubstep, emotional, female vocals", { count: 1, seed: 7, length: "tight" }).prompts[0];
+    const v = p.plan.native!.sections.vocal![0];
+    const answer = p.styles.replace(v, `${v}, intimate phrasing stretches across every bar with a falling cadence and soft delivery`);
+    assert.ok(answer.length <= 850);
+    const r = checkAiRewrite(answer, p);
+    assert.ok(r.problems.some((x) => /vocal description/.test(x)), r.problems.join("; "));
+  });
+
+  it("a target marker after reference wording still sets the tempo", () => {
+    assert.deepEqual(briefTempoGenreTargets("Reference loop for texture, but target 138 UKG Dubstep"), [138]);
+    assert.deepEqual(briefTempoGenreTargets("Reference loop: 138 UKG Dubstep. Target: 142 Bass"), [142]);
+    assert.deepEqual(briefTempoGenreTargets("Sampled from 138 Bass"), []);
+    const p = generateStylesPrompts("Reference loop for texture, but target 138 UKG Dubstep, dark", { count: 1, seed: 3 }).prompts[0];
+    assert.equal(p.bpm, 138);
   });
 });

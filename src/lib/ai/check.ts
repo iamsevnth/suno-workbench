@@ -204,9 +204,17 @@ export function checkAiRewrite(raw: string, original: PromptCandidate): AiCheck 
     // of slack for reordered lists), so a second vocal sentence counts but a reordered one does not.
     // Only the engine's own vocal text is taken out (for native prompts that is a fragment of the lead sentence),
     // so vocal wording added around it in the same sentence still counts.
+    // Delivery wording without a vocal keyword counts too ("a falling cadence and soft delivery"): beside the
+    // engine's vocal text the singer is already named, elsewhere the clause must name one itself.
     const outside = (t: string) => {
       const engine = engineVocalText(t, original.plan);
-      return vocalClauses(engine ? t.replace(engine, " ") : t);
+      const marked = engine ? t.replace(engine, "\u0000") : t;
+      return marked.split(/(?<=[.;])\s+/).reduce((n, clause) => {
+        const owned = clause.includes("\u0000");
+        const rest = clause.replace("\u0000", " ");
+        const vocal = vocalClauses(rest) > 0 || (DELIVERY.test(rest) && (owned || VOICE_OWNER.test(rest)));
+        return vocal ? n + rest.length : n;
+      }, 0);
     };
     const engineKept = engineVocalText(text, original.plan);
     const added = engineKept ? Math.max(0, outside(text) - outside(original.styles) - 15) : 0;
