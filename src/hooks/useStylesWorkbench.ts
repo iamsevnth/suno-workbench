@@ -18,6 +18,8 @@ import { historyFileStamp } from "../lib/suno/title-case.ts";
 import { GenerateResult, HistoryEntry, PromptCandidate, PromptLength } from "../lib/suno/types.ts";
 import { formatAllPromptsTxt } from "../lib/suno/v6.ts";
 import { formatTitle } from "../lib/suno/render.ts";
+import { rephraseAcceptable } from "../lib/suno/rephrase.ts";
+import { checkAiRewrite } from "../lib/ai/check.ts";
 
 /** Wording a result card shows instead of the engine's: a Rephrase, or a checked answer from the user's assistant. */
 export interface ActiveWording {
@@ -87,6 +89,20 @@ function readSession(): StoredSession {
     result: isRestorableResult(r.result) ? (r.result as StoredSession["result"]) : undefined,
     wordings: readWordings(r.wordings),
   };
+}
+
+/** Keeps only restored wordings that still pass the checks for the result at their position. */
+export function recheckWordings(wordings: Record<number, ActiveWording>, prompts: PromptCandidate[]): Record<number, ActiveWording> {
+  const out: Record<number, ActiveWording> = {};
+  for (const [k, w] of Object.entries(wordings)) {
+    const prompt = prompts[Number(k)];
+    if (!prompt) continue;
+    const ok = w.source === "rephrase"
+      ? rephraseAcceptable(w.text, prompt)
+      : (() => { const r = checkAiRewrite(w.text, prompt); return r.ok && r.text === w.text; })();
+    if (ok) out[Number(k)] = w;
+  }
+  return out;
 }
 
 /** Stored card wordings (Rephrase or an assistant's answer), keeping only well-formed entries. */
@@ -194,7 +210,10 @@ export function useStylesWorkbench(showDialog: ShowDialog) {
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory(storageFor("local")));
   const [isGenerating, setIsGenerating] = useState(false);
   // Per result (by position): the wording on the card when it isn't the engine's. Cleared with new results.
-  const [wordings, setWordings] = useState<Record<number, ActiveWording>>(restored ? stored.wordings ?? {} : {});
+  // Restored wordings are checked again against their results: a stale or edited saved session can't put
+  // unchecked text on a card labeled "passed the checks".
+  const [wordings, setWordings] = useState<Record<number, ActiveWording>>(() =>
+    restored && stored.result ? recheckWordings(stored.wordings ?? {}, stored.result.prompts) : {});
   const briefRef = useRef<HTMLTextAreaElement>(null);
 
   // Persist the whole session on every change so switching pages never loses a draft brief.

@@ -26,7 +26,8 @@ export const LENGTH_WINDOWS: Record<PromptLength, LengthWindow> = {
 };
 
 export function lengthWindow(length: PromptLength | undefined): LengthWindow {
-  return LENGTH_WINDOWS[length ?? "detailed"];
+  // Anything else (an older or edited saved session) is read as Detailed rather than crashing the view.
+  return length === "tight" ? LENGTH_WINDOWS.tight : LENGTH_WINDOWS.detailed;
 }
 
 /**

@@ -1,6 +1,6 @@
 # Suno Workbench v5.3 — Start Here
 
-**Current Workbench documentation, checked November 4, 2026 and updated for v5.8.0 on November 24, 2026.** The earlier v4 manuscript remains available as historical reference; use this chapter and the other **Current** chapters when instructions conflict.
+**Current Workbench documentation, checked November 4, 2026 and updated for v5.8.1 on December 3, 2026.** The earlier v4 manuscript remains available as historical reference; use this chapter and the other **Current** chapters when instructions conflict.
 
 ## What Workbench Does
 
@@ -44,6 +44,12 @@ Its four evidence labels are **Text Matched**, **Explicit Difference**, **Not De
 In Fix Mode, an optional **Original Intent / Brief** lets you compare both the pre-Fix prompt and fixed output against that same earlier source. Without that separate brief, Workbench cannot determine whether the original pre-Fix prompt already diverged from the user's true intentions. Reports can be exported locally in JSON format.
 
 Read **Prompt Fidelity Inspector — v5.3 Field Guide** and the repository [methodology](https://github.com/iamsevnth/suno-workbench/blob/main/docs/PROMPT_FIDELITY_METHODOLOGY.md).
+
+### v5.8.1: Stricter Checks on AI Wording
+
+- AI wording, from on-device AI or from your own assistant, must fit the chosen length's window (800–975 Detailed, 600–850 Tight). It may not add a genre, and its vocal share may not go over the cap.
+- A brief that names two different tempos through genre names ("138 UKG Dubstep with 142 Bass") is flagged instead of one tempo being picked.
+- A rephrasing or an assistant's wording restored from a saved session is checked again before it is shown.
 
 ### v5.8.0: Tempo-Named Genres, Prompt Length, Research Wording and Rephrase
 
@@ -133,7 +139,7 @@ The hosted site and offline application process creative material locally; there
 
 The standalone HTML includes the app, this full Guide and the searchable reference index. Open the file directly in a modern desktop browser. Links to external Suno documentation require internet access, but core Workbench functions do not.
 
-The **official v5.8.0 release** includes a self-contained HTML file named `suno-workbench-sevnthlabs-v5.8.0.html`. The GitHub release is [v5.8.0](https://github.com/iamsevnth/suno-workbench/releases/tag/v5.8.0), built from the validated `main` commit for that version. Verify the SHA-256 checksum before redistribution.
+The **official v5.8.1 release** includes a self-contained HTML file named `suno-workbench-sevnthlabs-v5.8.1.html`. The GitHub release is [v5.8.1](https://github.com/iamsevnth/suno-workbench/releases/tag/v5.8.1), built from the validated `main` commit for that version. Verify the SHA-256 checksum before redistribution.
 
 ## Source Status and Official Documentation
 

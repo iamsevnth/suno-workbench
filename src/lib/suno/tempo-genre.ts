@@ -171,8 +171,14 @@ export function tempoGenreNumbers(text: string): number[] {
  * "140" is the genre's own name, so it sets nothing and sibling prompts may still vary inside 135–145.
  */
 export function briefTempoFromGenre(brief: string): number | undefined {
-  const n = tempoGenreNumbers(brief).find((x) => x !== TEMPO_WINDOW.home);
-  return inTempoWindow(n) ? n : undefined;
+  const targets = briefTempoGenreTargets(brief);
+  // Two different numbers ("138 UKG Dubstep with 142 Bass") conflict: neither is assumed.
+  return targets.length === 1 ? targets[0] : undefined;
+}
+
+/** Every distinct tempo the brief asks for through genre names (bare 140 is only the name). */
+export function briefTempoGenreTargets(brief: string): number[] {
+  return [...new Set(tempoGenreNumbers(brief).filter((x) => x !== TEMPO_WINDOW.home && inTempoWindow(x)))];
 }
 
 const BPM_ANY = /\b\d{2,3}\s*BPM\b/i;
