@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { generateStylesPrompts } from "../src/lib/suno/generate.ts";
 import { addedGenres, checkAiRewrite } from "../src/lib/ai/check.ts";
+import { checkAssistantAnswer } from "../src/lib/ai/handoff.ts";
 import { rephrase } from "../src/lib/suno/rephrase.ts";
 import { recheckWordings } from "../src/hooks/useStylesWorkbench.ts";
 
@@ -64,5 +65,39 @@ describe("PR #61 review", () => {
     const t = generateStylesPrompts("138 UKG Dubstep with 142 Bass, dark, 140 BPM", { count: 1, seed: 7 });
     assert.equal(t.parsed.bpm, 140);
     assert.ok(!t.parsed.genreNotes?.some((n) => /two tempos/.test(n)));
+  });
+
+  it("a genre name used as an ordinary word is not an added genre; with genre context it is", () => {
+    const p = generateStylesPrompts("melodic dubstep, emotional, female vocals", { count: 1, seed: 7 }).prompts[0];
+    assert.deepEqual(addedGenres(`${p.styles} Vocals full of soul over a low drone.`, p.styles), []);
+    assert.deepEqual(addedGenres(`${p.styles} A soul influence in the chords.`, p.styles), ["soul"]);
+    assert.deepEqual(addedGenres(`${p.styles} Rock-tinged guitars.`, p.styles), ["rock"]);
+    assert.deepEqual(addedGenres(`${p.styles} Techno pulse.`, p.styles), ["techno"]);
+  });
+
+  it("vocal wording added inside a native lead sentence counts toward the cap", () => {
+    const p = generateStylesPrompts("UKG dubstep, dark, female vocals", { count: 1, seed: 7, length: "tight" }).prompts[0];
+    assert.ok(p.plan.native);
+    const vocal = p.plan.native.sections.vocal[0];
+    const extra = " and extended falsetto ad-libs, whispered doubles, breathy harmonies and stacked vocal runs on every hook";
+    const answer = reorder(p.styles.replace(vocal, vocal + extra)).slice(0, 845).replace(/\s+\S*$/, ".");
+    const r = checkAiRewrite(answer, p);
+    assert.ok(r.problems.some((x) => /vocal description takes/.test(x)), r.problems.join("; "));
+  });
+
+  it("a chained answer must pass against the engine's wording too, so it restores after a reload", () => {
+    const [engine] = generateStylesPrompts("house, uplifting, piano", { count: 1, seed: 7 }).prompts;
+    const shownText = rephrase(engine)?.text;
+    assert.ok(shownText);
+    const shown = { ...engine, styles: shownText };
+    // Accepted against the shown wording and the engine's: it restores.
+    const good = reorder(shownText);
+    const ok = checkAssistantAnswer(good, shown, engine);
+    assert.equal(ok.ok, true, ok.problems.join("; "));
+    assert.deepEqual(Object.keys(recheckWordings({ 0: { text: ok.text, source: "assistant" } }, [engine])), ["0"]);
+    // Drifted from the engine's wording (details dropped): rejected up front, not lost later.
+    const drifted = good.replace(/Textures?:[^.]*\./, "").replace(/Production[^:]*:[^.]*\./, "");
+    const bad = checkAssistantAnswer(drifted, shown, engine);
+    assert.equal(bad.ok, false);
   });
 });

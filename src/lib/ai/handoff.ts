@@ -12,7 +12,15 @@ export function assistantRequest(prompt: PromptCandidate, styles = prompt.styles
   return `${rewordInstruction(prompt)}\n\nPrompt to rewrite:\n${styles}`;
 }
 
-/** Checks an answer pasted back from an assistant. */
-export function checkAssistantAnswer(answer: string, prompt: PromptCandidate): AiCheck {
-  return checkAiRewrite(answer, prompt);
+/**
+ * Checks an answer pasted back from an assistant: against the wording on the card (`prompt`) and, when that
+ * is not the engine's own wording, against the engine's prompt too (`engine`). Passing both means a chain of
+ * rewordings never drifts from the result, and the same check holds when the answer is restored later.
+ */
+export function checkAssistantAnswer(answer: string, prompt: PromptCandidate, engine: PromptCandidate = prompt): AiCheck {
+  const shown = checkAiRewrite(answer, prompt);
+  if (engine === prompt || engine.styles === prompt.styles) return shown;
+  const base = checkAiRewrite(answer, engine);
+  const problems = [...new Set([...shown.problems, ...base.problems.filter((p) => !/same as the original/.test(p))])];
+  return { ok: problems.length === 0, text: shown.text, problems };
 }

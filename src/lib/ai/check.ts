@@ -104,13 +104,25 @@ const COMMON_GENRES = (
   "hardstyle|breakbeat|electro|idm|glitch hop|trip hop|orchestral|cinematic score|classical|opera|bluegrass|flamenco|tango"
 ).split("|");
 
+/**
+ * Genre names that are also ordinary words ("full of soul", "a drone under the pads", "breaks", "worship").
+ * These count as an added genre only when a genre word follows them ("soul influence", "rock edge").
+ */
+const AMBIGUOUS_GENRES = new Set(
+  ("ambient baile bassline breaks crossbreed drill drone garage gospel grime jersey jungle neuro opium orchestra " +
+    "orchestral pop purple rage soul trailer trap wave wonky worship country folk emo latin opera classical rock " +
+    "metal punk funk disco blues electro glitch tango cinematic score house").split(" ")
+);
+const GENRE_CONTEXT = "(?:\\s+(?:music|style|styled|tinged|genre|influence|influences|influenced|elements?|flavou?r|feel|vibes?|fusion|edge|bounce|energy|track|sound|groove|beats?|rhythms?|production|record|song|cut))";
+
 /** Genre names the rewording has and the original doesn't ("Techno influence."). Tempo numbers are ignored. */
 export function addedGenres(text: string, original: string): string[] {
   const neutral = (t: string) => applyTempoGenres(t, 0, false).toLowerCase().replace(/-/g, " ").replace(/\s*&\s*/g, " and ");
   const before = neutral(original);
   const after = neutral(text);
   const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const has = (t: string, name: string) => new RegExp(`(?<![a-z0-9&])${esc(name)}(?![a-z0-9&])`).test(t);
+  const has = (t: string, name: string) =>
+    new RegExp(`(?<![a-z0-9&])${esc(name)}${AMBIGUOUS_GENRES.has(name) ? GENRE_CONTEXT : ""}(?![a-z0-9&])`).test(t);
   // Canonical names and every alias the library recognizes ("ghouse", "drum & bass"), plus common genre words.
   const vocabulary = [...allStyles().flatMap((g) => [g.name, ...(g.aliases ?? [])]), ...COMMON_GENRES]
     .filter((n) => !/\d/.test(n) && n.trim().length > 2)
@@ -160,9 +172,11 @@ export function checkAiRewrite(raw: string, original: PromptCandidate): AiCheck 
     // The engine's vocal sentence is already counted once, even when its wording changed, so it is left out here.
     // Outside the engine's vocal sentence, the vocal clauses may not grow beyond the original's (a few characters
     // of slack for reordered lists), so a second vocal sentence counts but a reordered one does not.
+    // Only the engine's own vocal text is taken out (for native prompts that is a fragment of the lead sentence),
+    // so vocal wording added around it in the same sentence still counts.
     const outside = (t: string) => {
-      const engine = engineVocalText(t, original.plan).toLowerCase();
-      return vocalClauses(t.split(/(?<=[.;])\s+/).filter((c) => !engine || !c.toLowerCase().includes(engine)).join(" "));
+      const engine = engineVocalText(t, original.plan);
+      return vocalClauses(engine ? t.replace(engine, " ") : t);
     };
     const added = engineVocalText(text, original.plan) ? Math.max(0, outside(text) - outside(original.styles) - 15) : 0;
     const share = (vocalPortion(text, original.plan) + added) / Math.max(1, text.length);
