@@ -126,7 +126,7 @@ const GENRE_PREFIX ="\\b(?:inspired by|influenced by|influences? (?:of|from)|ele
 
 /** Genre names the rewording has and the original doesn't ("Techno influence."). Tempo numbers are ignored. */
 export function addedGenres(text: string, original: string): string[] {
-  const neutral = (t: string) => applyTempoGenres(t, 0, false).toLowerCase().replace(/-/g, " ").replace(/\s*&\s*/g, " and ");
+  const neutral = (t: string) => applyTempoGenres(t, 0, false).toLowerCase().replace(/[-\u2010-\u2015\u2212]/g, " ").replace(/\s*&\s*/g, " and ");
   const before = neutral(original);
   const after = neutral(text);
   const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

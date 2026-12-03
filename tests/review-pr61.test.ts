@@ -5,6 +5,7 @@ import { generateStylesPrompts } from "../src/lib/suno/generate.ts";
 import { addedGenres, checkAiRewrite } from "../src/lib/ai/check.ts";
 import { checkAssistantAnswer } from "../src/lib/ai/handoff.ts";
 import { rephrase } from "../src/lib/suno/rephrase.ts";
+import { vocalPortion } from "../src/lib/suno/render.ts";
 import { readWordings, recheckWordings } from "../src/hooks/useStylesWorkbench.ts";
 
 const reorder = (t: string) => t.split(/(?<=\.)\s+/).reverse().join(" ");
@@ -171,5 +172,20 @@ describe("PR #61 review", () => {
     assert.ok(addedGenres("Trap hats roll over rock guitars.", "Hats roll over guitars.").includes("rock"));
     // Ordinary sound-design pairings are not genres.
     assert.deepEqual(addedGenres("Slap-pop bass under drone pads.", "Slapped bass under droning pads."), []);
+  });
+  it("typographic dashes do not hide an added genre", () => {
+    for (const dash of ["\u2013", "\u2014", "\u2010"]) {
+      assert.deepEqual(addedGenres(`Warm house${dash}inspired chords.`, "Warm chords."), ["house"], JSON.stringify(dash));
+    }
+  });
+
+  it("Tight rap prompts keep the brief's own vocal effect within the cap", () => {
+    for (const seed of [1, 2, 3]) {
+      for (const p of generateStylesPrompts("Emotional Rap Trap, autotune", { count: 3, seed, length: "tight" }).prompts) {
+        assert.ok(p.plan.vocals.processingFromBrief);
+        assert.match(p.styles, /autotun/i, `seed ${seed}: ${p.styles}`);
+        assert.ok(vocalPortion(p.styles, p.plan) / p.styles.length <= 0.15, `seed ${seed}`);
+      }
+    }
   });
 });
