@@ -42,7 +42,9 @@ const GATE_TEXT: Record<string, string> = {
  * Sentence-frame words the renderers use ("Instrumentation features", "The arrangement moves through"). A
  * rewording may change these freely; every other word carries a musical detail.
  */
-const stem = (w: string) => (w.length > 4 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w);
+// Plurals fold to the singular, four-letter ones included ("pads", "hats", "toms"); "keys" stays, since "key" is
+// also the musical key.
+const stem = (w: string) => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") && w !== "keys" ? w.slice(0, -1) : w);
 
 const FRAME_WORDS = new Set(
   ("with into that then from over each every while through moves moving unfolds runs form record arrangement arranged " +
@@ -83,7 +85,11 @@ const SOUND_WORDS = new Set(
     "impact impacts sweep sweeps glitch stutter stutters gate gated tape vinyl crackle phaser flanger chorus vocoder " +
     "talkbox autotune auto-tune delay delays reverb distortion bitcrush bitcrushed sidechain saturation fuzz " +
     "harmonica banjo mandolin ukulele accordion bagpipes steel pedal-steel stab stabs drone drones " +
-    "whistle whistles siren sirens airhorn air-horn gong timpani glockenspiel celesta clavinet theremin")
+    "whistle whistles siren sirens airhorn air-horn gong timpani glockenspiel celesta clavinet theremin " +
+    "oboe clarinet bassoon piccolo tuba cornet flugelhorn euphonium recorder ocarina xylophone harpsichord " +
+    "melodica mellotron moog keyboard keyboards synthesizer synthesizers fiddle lute oud bouzouki balalaika " +
+    "dulcimer zither koto shamisen erhu guzheng pipa didgeridoo steelpan steel-drum handpan cajon taiko " +
+    "darbuka doumbek castanets triangle woodblock guiro maracas cabasa bodhran kazoo contrabass double-bass")
     .split(" ")
     .map(stem)
 );
@@ -94,6 +100,30 @@ export function addedSounds(text: string, original: string): string[] {
     .flatMap((w) => [w, ...w.split("-")]).map(stem));
   const before = words(original);
   return [...words(text)].filter((w) => SOUND_WORDS.has(w) && !before.has(w));
+}
+
+/**
+ * Arrangement and harmony words: a new section ("a halftime breakdown"), a key or mode change ("shifts into
+ * major") or a tempo feel is a change to the music, not to the wording.
+ */
+const ARRANGEMENT_WORDS = new Set(
+  ("breakdown bridge halftime half-time double-time outro intro verse pre-chorus hook interlude solo modulation " +
+    "modulate modulates modulating key-change major minor drop build buildup build-up switch-up switchup " +
+    "beat-switch fade-out fadeout acapella a-cappella climax crescendo ritardando tempo-change")
+    .split(" ")
+    .map(stem)
+);
+
+/** Arrangement and harmony words the rewording has and the original doesn't. */
+export function addedArrangement(text: string, original: string): string[] {
+  const words = (t: string) => new Set((t.toLowerCase().replace(/[\u2010-\u2015\u2212]/g, "-").match(/[a-z0-9]+(?:-[a-z0-9]+)*/g) ?? [])
+    .flatMap((w) => [w, ...w.split("-")]).map(stem));
+  const before = words(original);
+  // "half-time" and "halftime" are the same section; "build-up", "buildup" and "build" too.
+  const same: Record<string, string> = { "half-time": "halftime", "build-up": "build", buildup: "build", switchup: "switch-up", fadeout: "fade-out", "a-cappella": "acapella" };
+  const norm = (w: string) => same[w] ?? w;
+  const had = new Set([...before].map(norm));
+  return [...new Set([...words(text)].filter((w) => ARRANGEMENT_WORDS.has(w)).map(norm))].filter((w) => !had.has(w));
 }
 
 /** Common genre words beyond the library's names ("Techno", "Jazz"), so an added style is caught however it is named. */
@@ -193,6 +223,8 @@ export function checkAiRewrite(raw: string, original: PromptCandidate): AiCheck 
   // A rewording changes words, not the music: no sound, instrument or effect the original didn't have.
   const added = addedSounds(text, original.styles);
   if (added.length) problems.push(`it added sounds the original didn't have (${added.slice(0, 6).join(", ")})`);
+  const arrangement = addedArrangement(text, original.styles);
+  if (arrangement.length) problems.push(`it added arrangement or harmony changes the original didn't have (${arrangement.slice(0, 4).join(", ")})`);
   const addedStyles = addedGenres(text, original.styles);
   if (addedStyles.length) problems.push(`it added genres the original didn't have (${addedStyles.slice(0, 4).join(", ")})`);
   // The vocal share cap (25% Detailed, 15% Tight) holds for AI wording too, measured exactly as the card shows it.

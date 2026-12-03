@@ -185,15 +185,19 @@ const TARGET_MARKER = /\b(?:target(?:s|ing|ed)?|aim(?:s|ing|ed)?|destination|fin
 
 export function briefTempoGenreTargets(brief: string): number[] {
   const targets = findAll(brief)
-    .filter((f) => {
+    .map((f) => {
       const prior = brief.slice(Math.max(0, f.index - 70), f.index).toLowerCase();
       const context = /\b(?:source|original|reference|sample[sd]?|sampled|loop|stems?|feels? like|perceived|half[- ]?time feel)\b([^.;\n]{0,55})$/.exec(prior);
+      // "target 140 UKG Dubstep": a marked 140 is a tempo, not only the genre's name.
+      const marked = TARGET_MARKER.test(/[^.;\n]{0,25}$/.exec(prior)?.[0] ?? "");
       // A target marker after the context wording ("Reference loop for texture, but target 138 UKG Dubstep") wins.
-      return !context || TARGET_MARKER.test(context[1]);
+      const target = !context || TARGET_MARKER.test(context[1]);
+      return { n: Number(/(1[34]\d)/.exec(f.match[0])?.[1]), marked, target };
     })
-    .map((f) => Number(/(1[34]\d)/.exec(f.match[0])?.[1]))
-    .filter((n) => Number.isFinite(n) && n !== TEMPO_WINDOW.home && inTempoWindow(n));
-  return [...new Set(targets)];
+    .filter(({ n, marked, target }) => target && Number.isFinite(n) && (n !== TEMPO_WINDOW.home || marked) && inTempoWindow(n));
+  // A tempo marked as the target outranks one only named ("138 UKG Dubstep with target 140 Bass" asks for 140).
+  const marked = targets.filter((t) => t.marked);
+  return [...new Set((marked.length ? marked : targets).map(({ n }) => n))];
 }
 
 const BPM_ANY = /\b\d{2,3}\s*BPM\b/i;

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { generateStylesPrompts } from "../src/lib/suno/generate.ts";
-import { addedGenres, checkAiRewrite } from "../src/lib/ai/check.ts";
+import { addedGenres, addedSounds, checkAiRewrite } from "../src/lib/ai/check.ts";
 import { checkAssistantAnswer } from "../src/lib/ai/handoff.ts";
 import { rephrase } from "../src/lib/suno/rephrase.ts";
 import { vocalPortion } from "../src/lib/suno/render.ts";
@@ -204,5 +204,27 @@ describe("PR #61 review", () => {
     assert.deepEqual(briefTempoGenreTargets("Sampled from 138 Bass"), []);
     const p = generateStylesPrompts("Reference loop for texture, but target 138 UKG Dubstep, dark", { count: 1, seed: 3 }).prompts[0];
     assert.equal(p.bpm, 138);
+  });
+  it("an explicitly targeted 140 is a tempo, and a marked target outranks a named one", () => {
+    assert.deepEqual(briefTempoGenreTargets("target 140 UKG Dubstep"), [140]);
+    assert.deepEqual(briefTempoGenreTargets("138 UKG Dubstep with target 140 Bass"), [140]);
+    assert.deepEqual(briefTempoGenreTargets("140 UKG Dubstep, dark"), []);
+    for (const p of generateStylesPrompts("target 140 UKG Dubstep, dark", { count: 3, seed: 2 }).prompts) assert.equal(p.bpm, 140);
+  });
+
+  it("four-letter plurals and their singulars are the same sound", () => {
+    assert.deepEqual(addedSounds("a wide pad, a hat, a tom and a rim", "wide pads, hats, toms and rims"), []);
+  });
+
+  it("common orchestral and world instruments count as added sounds", () => {
+    for (const w of ["oboe", "clarinet", "bassoon", "xylophone"]) assert.deepEqual(addedSounds(`${w} lines`, "string lines"), [w]);
+  });
+
+  it("an invented section or key change is rejected", () => {
+    const p = generateStylesPrompts("house, uplifting, piano", { count: 1, seed: 7, length: "tight" }).prompts[0];
+    for (const extra of [" A sudden halftime breakdown enters.", " The last part shifts into major."]) {
+      const r = checkAiRewrite(p.styles + extra, p);
+      assert.ok(r.problems.some((x) => /arrangement or harmony/.test(x)), `${extra}: ${r.problems.join("; ")}`);
+    }
   });
 });
