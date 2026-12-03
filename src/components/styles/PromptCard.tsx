@@ -70,11 +70,12 @@ export default function PromptCard({ prompt, onCopy, sourceText, changedFromFirs
   const [planOpen, setPlanOpen] = useState(false);
   const [view, setViewState] = useState<Wording>(() =>
     initialWording
-      ? { text: initialWording.text, source: initialWording.source, wording: 0, seen: initialWording.source === "rephrase" ? [initialWording.text] : [] }
+      ? { text: initialWording.text, source: initialWording.source, wording: initialWording.wording ?? 0, seen: initialWording.source === "rephrase" ? [initialWording.text] : [] }
       : { text: prompt.styles, source: "engine", wording: 0, seen: [] });
   const setView = (next: Wording) => {
     setViewState(next);
-    onWordingChange?.(next.source === "engine" ? null : { text: next.text, source: next.source });
+    onWordingChange?.(next.source === "engine" ? null
+      : { text: next.text, source: next.source, ...(next.source === "rephrase" ? { wording: next.wording } : {}) });
   };
   const [rephraseNote, setRephraseNote] = useState("");
   const plan = prompt.plan;
@@ -167,7 +168,11 @@ export default function PromptCard({ prompt, onCopy, sourceText, changedFromFirs
         <AiReword prompt={view.text === prompt.styles ? prompt : { ...prompt, styles: view.text }}
           onCopy={onCopy} modelReady={ai.modelReady} onAllowDownload={ai.allowDownload} />
       )}
-      <AssistantHandoff prompt={prompt} styles={view.text} onUse={(text) => setView({ text, source: "assistant", wording: view.wording, seen: view.seen })} />
+      {/* An answer that is exactly the engine's wording is the engine's wording again, not an assistant's. */}
+      <AssistantHandoff prompt={prompt} styles={view.text} onUse={(text) =>
+        setView(text.trim().toLowerCase() === prompt.styles.toLowerCase()
+          ? { text: prompt.styles, source: "engine", wording: view.wording, seen: view.seen }
+          : { text, source: "assistant", wording: view.wording, seen: view.seen })} />
 
       <button
         type="button"

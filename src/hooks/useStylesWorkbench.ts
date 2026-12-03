@@ -17,12 +17,16 @@ import { pickSuggestions, SURPRISE_BRIEF } from "../lib/suno/suggestions.ts";
 import { historyFileStamp } from "../lib/suno/title-case.ts";
 import { GenerateResult, HistoryEntry, PromptCandidate, PromptLength } from "../lib/suno/types.ts";
 import { formatAllPromptsTxt } from "../lib/suno/v6.ts";
-import { formatTitle } from "../lib/suno/render.ts";
+import { formatTitle, renderStyles } from "../lib/suno/render.ts";
+import { rephraseAcceptable } from "../lib/suno/rephrase.ts";
+import { checkAiRewrite } from "../lib/ai/check.ts";
 
 /** Wording a result card shows instead of the engine's: a Rephrase, or a checked answer from the user's assistant. */
 export interface ActiveWording {
   text: string;
   source: "rephrase" | "assistant";
+  /** For a rephrase: the wording number the engine rendered it with, so a restored one can be rendered again. */
+  wording?: number;
 }
 
 const STORAGE_KEY = "suno-styles-generator:v1";
@@ -89,15 +93,42 @@ function readSession(): StoredSession {
   };
 }
 
+/** Keeps only restored wordings that still pass the checks for the result at their position. */
+export function recheckWordings(wordings: Record<number, ActiveWording>, prompts: PromptCandidate[]): Record<number, ActiveWording> {
+  const out: Record<number, ActiveWording> = {};
+  for (const [k, w] of Object.entries(wordings)) {
+    const prompt = prompts[Number(k)];
+    if (!prompt) continue;
+    // A rephrase must be exactly what the engine renders for its wording number; an assistant answer must pass
+    // the AI wording checks again.
+    // An older or edited session can hold a plan the renderer can't read: that wording is dropped, never a crash.
+    let ok = false;
+    try {
+      ok = w.source === "rephrase"
+        ? w.wording != null && w.wording > 0 && renderStyles(prompt.plan, w.wording) === w.text && rephraseAcceptable(w.text, prompt)
+        : (() => { const r = checkAiRewrite(w.text, prompt); return r.ok && r.text === w.text; })();
+    } catch {
+      ok = false;
+    }
+    if (ok) out[Number(k)] = w;
+  }
+  return out;
+}
+
 /** Stored card wordings (Rephrase or an assistant's answer), keeping only well-formed entries. */
-function readWordings(v: unknown): Record<number, ActiveWording> {
+export function readWordings(v: unknown): Record<number, ActiveWording> {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return {};
   const out: Record<number, ActiveWording> = {};
   for (const [k, w] of Object.entries(v as Record<string, unknown>)) {
     const i = Number(k);
     if (!Number.isInteger(i) || i < 0 || typeof w !== "object" || w === null) continue;
     const { text, source } = w as Record<string, unknown>;
-    if (typeof text === "string" && text && (source === "rephrase" || source === "assistant")) out[i] = { text, source };
+    const { wording } = w as Record<string, unknown>;
+    if (typeof text === "string" && text && (source === "rephrase" || source === "assistant")) {
+      // Only a rephrase keeps its counter, and only a small positive one: an edited huge value would stall Rephrase.
+      const counter = source === "rephrase" && Number.isSafeInteger(wording) && (wording as number) > 0 && (wording as number) <= 100_000;
+      out[i] = { text, source, ...(counter ? { wording: wording as number } : {}) };
+    }
   }
   return out;
 }
@@ -194,7 +225,10 @@ export function useStylesWorkbench(showDialog: ShowDialog) {
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory(storageFor("local")));
   const [isGenerating, setIsGenerating] = useState(false);
   // Per result (by position): the wording on the card when it isn't the engine's. Cleared with new results.
-  const [wordings, setWordings] = useState<Record<number, ActiveWording>>(restored ? stored.wordings ?? {} : {});
+  // Restored wordings are checked again against their results: a stale or edited saved session can't put
+  // unchecked text on a card labeled "passed the checks".
+  const [wordings, setWordings] = useState<Record<number, ActiveWording>>(() =>
+    restored && stored.result ? recheckWordings(stored.wordings ?? {}, stored.result.prompts) : {});
   const briefRef = useRef<HTMLTextAreaElement>(null);
 
   // Persist the whole session on every change so switching pages never loses a draft brief.

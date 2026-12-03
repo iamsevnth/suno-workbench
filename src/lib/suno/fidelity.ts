@@ -1,5 +1,5 @@
 import { extractConstraintIntent, parseKeyIntent, parseMeterIntent, parseTempoIntent, phraseExcluded } from "./intent.ts";
-import { briefTempoFromGenre, tempoGenreNumbers } from "./tempo-genre.ts";
+import { briefTempoGenreTargets, tempoGenreNumbers } from "./tempo-genre.ts";
 import { parseUserInput } from "./parse.ts";
 
 export type FidelityStatus = "matched" | "different" | "not-found" | "review";
@@ -203,9 +203,10 @@ export function analyzePromptFidelity(sourceText: string, styleText: string, exc
   const tempo = parseTempoIntent(source.positiveText);
   const explicitTargets = tempo.mentions.filter(x => x.role === "target" || x.role === "range");
   // "138 UKG Dubstep" with no BPM asks for 138 (bare "140" is only the genre's name), as generation reads it.
-  const genreTempo = explicitTargets.length ? undefined : briefTempoFromGenre(source.positiveText);
-  const targetTempos = genreTempo == null ? explicitTargets
-    : [{ value: genreTempo, upper: undefined as number | undefined, role: "target" as const, raw: `${genreTempo} (genre name)` }];
+  // Two different genre numbers are both kept, so the conflict is reported rather than one silently chosen.
+  const genreTempos = explicitTargets.length ? [] : briefTempoGenreTargets(source.positiveText);
+  const targetTempos = genreTempos.length ? genreTempos.map(value => ({ value, upper: undefined as number | undefined, role: "target" as const, raw: `${value} (genre name)` }))
+    : explicitTargets;
   if (targetTempos.length) {
     const first = targetTempos[0];
     const from = first.value;
