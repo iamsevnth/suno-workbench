@@ -103,27 +103,41 @@ export function addedSounds(text: string, original: string): string[] {
 }
 
 /**
- * Arrangement and harmony words: a new section ("a halftime breakdown"), a key or mode change ("shifts into
- * major") or a tempo feel is a change to the music, not to the wording.
+ * Arrangement and harmony changes: a new section ("a halftime breakdown"), a key or mode change ("shifts into
+ * major") or a tempo feel changes the music, not the wording. Words that are also ordinary prose ("builds
+ * around", "drops out", "a major role", "solo piano") count only in their musical sense; the engine's original
+ * only needs the word itself.
  */
-const ARRANGEMENT_WORDS = new Set(
-  ("breakdown bridge halftime half-time double-time outro intro verse pre-chorus hook interlude solo modulation " +
-    "modulate modulates modulating key-change major minor drop build buildup build-up switch-up switchup " +
-    "beat-switch fade-out fadeout acapella a-cappella climax crescendo ritardando tempo-change")
-    .split(" ")
-    .map(stem)
-);
+const SECTION = "(?:a|an|the|one|short|long|brief|extended|big|huge|tense|rising|slow|steady|first|second|third|final|last|new|another|sudden|quiet|stripped|main)";
+const ARRANGEMENT: [string, RegExp, RegExp][] = [
+  ["breakdown", /\bbreak-?downs?\b/, /\bbreak-?downs?\b/],
+  ["bridge", new RegExp(`\\b${SECTION}\\s+bridges?\\b|\\bbridge\\s+section`), /\bbridges?\b/],
+  ["halftime", /\bhalf[- ]?time\b/, /\bhalf[- ]?time\b/],
+  ["double-time", /\bdouble[- ]?time\b/, /\bdouble[- ]?time\b/],
+  ["intro", /\bintros?\b/, /\bintros?\b/],
+  ["outro", /\boutros?\b/, /\boutros?\b/],
+  ["verse", /\bverses?\b/, /\bverses?\b/],
+  ["pre-chorus", /\bpre-?chorus\b/, /\bpre-?chorus\b/],
+  ["interlude", /\binterludes?\b/, /\binterludes?\b/],
+  ["build", new RegExp(`\\bbuild-?ups?\\b|\\b${SECTION}\\s+builds?\\b|\\bbuilds?\\s+(?:section|into|to|toward)\\b`), /\bbuild/],
+  ["drop", new RegExp(`\\b${SECTION}\\s+drops?\\b|\\bdrops?\\s+(?:section|hits|lands)\\b`), /\bdrops?\b/],
+  ["switch-up", /\bswitch-?ups?\b|\bbeat[- ]switch/, /\bswitch-?ups?\b|\bbeat[- ]switch/],
+  ["key change", /\bkey[- ]changes?\b|\bmodulat\w*/, /\bkey[- ]changes?\b|\bmodulat\w*/],
+  ["major", /\bmajor[- ](?:key|chords?|mode|scale|tonality|progressions?|harmony|feel|mood|lift|third|seventh)\b|\b(?:in|into|to)\s+(?:a\s+)?(?:bright\s+)?major\b/, /\bmajor\b/],
+  ["minor", /\bminor[- ](?:key|chords?|mode|scale|tonality|progressions?|harmony|feel|mood|third|seventh)\b|\b(?:in|into|to)\s+(?:a\s+)?(?:dark\s+)?minor\b/, /\bminor\b/],
+  ["fade-out", /\bfade-?outs?\b|\bfades?\s+out\b/, /\bfade/],
+  ["a cappella", /\ba[- ]?capp?ella\b/, /\ba[- ]?capp?ella\b/],
+  ["crescendo", /\bcrescendos?\b/, /\bcrescendo/],
+  ["climax", /\bclimax\w*/, /\bclimax/],
+  ["tempo change", /\btempo[- ](?:change|shift|drop)s?\b|\britardando\b/, /\btempo[- ](?:change|shift|drop)|\britardando/],
+];
 
-/** Arrangement and harmony words the rewording has and the original doesn't. */
+/** Arrangement and harmony changes the rewording has and the original doesn't. */
 export function addedArrangement(text: string, original: string): string[] {
-  const words = (t: string) => new Set((t.toLowerCase().replace(/[\u2010-\u2015\u2212]/g, "-").match(/[a-z0-9]+(?:-[a-z0-9]+)*/g) ?? [])
-    .flatMap((w) => [w, ...w.split("-")]).map(stem));
-  const before = words(original);
-  // "half-time" and "halftime" are the same section; "build-up", "buildup" and "build" too.
-  const same: Record<string, string> = { "half-time": "halftime", "build-up": "build", buildup: "build", switchup: "switch-up", fadeout: "fade-out", "a-cappella": "acapella" };
-  const norm = (w: string) => same[w] ?? w;
-  const had = new Set([...before].map(norm));
-  return [...new Set([...words(text)].filter((w) => ARRANGEMENT_WORDS.has(w)).map(norm))].filter((w) => !had.has(w));
+  const norm = (t: string) => t.toLowerCase().replace(/[\u2010-\u2015\u2212]/g, "-");
+  const after = norm(text);
+  const before = norm(original);
+  return ARRANGEMENT.filter(([, inAnswer, inOriginal]) => inAnswer.test(after) && !inOriginal.test(before)).map(([label]) => label);
 }
 
 /** Common genre words beyond the library's names ("Techno", "Jazz"), so an added style is caught however it is named. */

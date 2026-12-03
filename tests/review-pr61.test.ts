@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { generateStylesPrompts } from "../src/lib/suno/generate.ts";
-import { addedGenres, addedSounds, checkAiRewrite } from "../src/lib/ai/check.ts";
+import { addedArrangement, addedGenres, addedSounds, checkAiRewrite } from "../src/lib/ai/check.ts";
 import { checkAssistantAnswer } from "../src/lib/ai/handoff.ts";
 import { rephrase } from "../src/lib/suno/rephrase.ts";
 import { vocalPortion } from "../src/lib/suno/render.ts";
@@ -226,5 +226,16 @@ describe("PR #61 review", () => {
       const r = checkAiRewrite(p.styles + extra, p);
       assert.ok(r.problems.some((x) => /arrangement or harmony/.test(x)), `${extra}: ${r.problems.join("; ")}`);
     }
+  });
+  it("prose uses of build, drop, major and solo are not arrangement changes", () => {
+    assert.deepEqual(addedArrangement("The production builds around warm chords.", "Instrumentation is built around warm chords."), []);
+    assert.deepEqual(addedArrangement("Pads play a major role; the kick drops out under a solo piano.", "Warm chords and piano."), []);
+    assert.deepEqual(addedArrangement("A long build into the drop.", "Warm chords."), ["build", "drop"]);
+  });
+
+  it("a loop the brief asks for keeps its genre tempo", () => {
+    assert.deepEqual(briefTempoGenreTargets("Build a loop at 138 UKG Dubstep"), [138]);
+    assert.deepEqual(briefTempoGenreTargets("Reference loop: 138 UKG Dubstep"), []);
+    assert.deepEqual(briefTempoGenreTargets("My loop at 142 Bass, darker"), []);
   });
 });
