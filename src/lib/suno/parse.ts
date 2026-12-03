@@ -7,7 +7,7 @@ import { GENERAL_SUB, NATIVE_SUBS } from "./native/catalog.ts";
 import { labelOf, nativeCovers, nativeHits } from "./native/compose.ts";
 import { NativeRoute, ParsedInput, PromptLength, VocalPreferences } from "./types.ts";
 import { extractConstraintIntent, parseTempoIntent, parseKeyIntent, parseMeterIntent, parseArrangementCues } from "./intent.ts";
-import { briefTempoFromGenre, inTempoWindow, namesTempoGenre, parseFormTempoGenres } from "./tempo-genre.ts";
+import { briefTempoFromGenre, briefTempoGenreTargets, inTempoWindow, namesTempoGenre, parseFormTempoGenres } from "./tempo-genre.ts";
 
 const COUNT_RE = /(?:generate|make|create|variants?|prompts?)\s*[:=]?\s*(\d{1,2})\b/i;
 const N_FLAG_RE = /(?:^|\s)(?:-n|--count)\s*(\d{1,2})\b/i;
@@ -425,6 +425,9 @@ export function parseUserInput(
       ...blend.notes,
       ...(bpm != null && !native ? bpmNotes(genres, bpm) : []),
       ...nativeNotes,
+      ...(tempoIntent.bpm == null && briefTempoGenreTargets(sourceText).length > 1
+        ? [`The brief names two tempos through genre names (${briefTempoGenreTargets(sourceText).join(" and ")}), so neither is assumed; add a BPM to choose one.`]
+        : []),
       ...(bpm != null && !inTempoWindow(bpm) && namesTempoGenre([...finalGenres, text].join(" "))
         ? [`Tempo-named genres ("140 UKG Dubstep", "140 Bass") carry their number only at 135–145 BPM, so at ${bpm} BPM they are written without it ("UKG", "UK bass").`]
         : []),

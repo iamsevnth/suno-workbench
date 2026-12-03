@@ -135,14 +135,18 @@ const VOCAL_SENTENCE = /(?:^|(?<=[.!?]\s))(?:Vocal performance features|Lead voc
  */
 export function vocalPortion(styles: string, plan: SonicPlan): number {
   if (plan.vocals.present === false) return 0;
-  const engine = plan.native
-    ? (() => {
-        const v = plan.native.sections.vocal?.[0];
-        return v && styles.toLowerCase().includes(v.toLowerCase()) ? "with ".length + v.length : 0;
-      })()
-    : VOCAL_SENTENCE.exec(styles)?.[0].length ?? 0;
   // Wording the engine didn't write (an AI or assistant answer) is measured by the clauses about the voice.
-  return engine || vocalClauses(styles);
+  return engineVocalPortion(styles, plan) || vocalClauses(styles);
+}
+
+/** The engine's own vocal sentence (or native "with <vocal>" clause) in the text; 0 when it isn't there. */
+export function engineVocalPortion(styles: string, plan: SonicPlan): number {
+  if (plan.vocals.present === false) return 0;
+  if (plan.native) {
+    const v = plan.native.sections.vocal?.[0];
+    return v && styles.toLowerCase().includes(v.toLowerCase()) ? "with ".length + v.length : 0;
+  }
+  return VOCAL_SENTENCE.exec(styles)?.[0].length ?? 0;
 }
 
 const VOCAL_TERMS =

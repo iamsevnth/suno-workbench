@@ -6,7 +6,9 @@
 import type { PromptCandidate } from "../suno/types.ts";
 import { briefFaithfulness, criticalGatesPass, validatePrompt } from "../suno/validate.ts";
 import { lengthWindow } from "../suno/limits.ts";
-import { vocalClauses } from "../suno/render.ts";
+import { engineVocalPortion, vocalClauses, vocalPortion } from "../suno/render.ts";
+import { genreNamesLongestFirst } from "../suno/ontology.ts";
+import { applyTempoGenres } from "../suno/tempo-genre.ts";
 import { tempoGenreNumbers } from "../suno/tempo-genre.ts";
 
 export interface AiCheck {
@@ -94,19 +96,48 @@ export function addedSounds(text: string, original: string): string[] {
   return [...words(text)].filter((w) => SOUND_WORDS.has(w) && !before.has(w));
 }
 
+/** Common genre words beyond the library's names ("Techno", "Jazz"), so an added style is caught however it is named. */
+const COMMON_GENRES = (
+  "techno|house|trance|jazz|rock|metal|punk|reggae|reggaeton|dancehall|afrobeats?|amapiano|country|folk|blues|gospel|" +
+  "r&b|rnb|hip hop|rap|disco|funk|soul|ambient|synthwave|vaporwave|drum and bass|dnb|jungle|garage|grime|drill|phonk|" +
+  "trap|dubstep|riddim|edm|k-pop|j-pop|pop|latin|salsa|bossa nova|samba|cumbia|ska|emo|grunge|shoegaze|lo-fi|lofi|" +
+  "hardstyle|breakbeat|electro|idm|glitch hop|trip hop|orchestral|cinematic score|classical|opera|bluegrass|flamenco|tango"
+).split("|");
+
+/** Genre names the rewording has and the original doesn't ("Techno influence."). Tempo numbers are ignored. */
+export function addedGenres(text: string, original: string): string[] {
+  const neutral = (t: string) => applyTempoGenres(t, 0, false).toLowerCase().replace(/-/g, " ");
+  const before = neutral(original);
+  const after = neutral(text);
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const has = (t: string, name: string) => new RegExp(`(?<![a-z0-9&])${esc(name)}(?![a-z0-9&])`).test(t);
+  const vocabulary = [...genreNamesLongestFirst(), ...COMMON_GENRES]
+    .filter((n) => !/\d/.test(n))
+    .map((n) => n.toLowerCase().replace(/-/g, " "))
+    .sort((a, b) => b.length - a.length);
+  const found: string[] = [];
+  for (const name of new Set(vocabulary)) {
+    if (found.some((f) => f.includes(name))) continue;
+    if (has(after, name) && !has(before, name)) found.push(name);
+  }
+  return found;
+}
+
 export function checkAiRewrite(raw: string, original: PromptCandidate): AiCheck {
   const text = cleanAiText(raw);
   const problems: string[] = [];
   if (!text) return { ok: false, text, problems: ["the model returned nothing"] };
   const result = validatePrompt(text, original.plan);
   if (!criticalGatesPass(result.hardGates)) {
-    const window = lengthWindow(original.plan.length);
     for (const [gate, pass] of Object.entries(result.hardGates)) {
       if (pass !== false) continue;
-      if (gate === "characterRange") problems.push(`length outside ${window.min}–${window.hardMax} characters`);
-      else if (GATE_TEXT[gate]) problems.push(GATE_TEXT[gate]);
+      if (gate === "characterRange") continue;
+      if (GATE_TEXT[gate]) problems.push(GATE_TEXT[gate]);
     }
   }
+  // The chosen length's own window (800–975 Detailed, 600–850 Tight), as the request asks, not the field limit.
+  const window = lengthWindow(original.plan.length);
+  if (text.length < window.min || text.length > window.max) problems.push(`length ${text.length} is outside ${window.min}–${window.max} characters`);
   // It must keep at least as many of the brief's own words (scenes, textures, instruments) as the original.
   if (briefFaithfulness(text, original.plan) < briefFaithfulness(original.styles, original.plan)) {
     problems.push("it dropped words from your brief that the original kept");
@@ -119,14 +150,17 @@ export function checkAiRewrite(raw: string, original: PromptCandidate): AiCheck 
   // A rewording changes words, not the music: no sound, instrument or effect the original didn't have.
   const added = addedSounds(text, original.styles);
   if (added.length) problems.push(`it added sounds the original didn't have (${added.slice(0, 6).join(", ")})`);
-  // The vocal share cap (25% Detailed, 15% Tight) holds for AI wording too. Both texts are measured the same
-  // way, so a faithful rewording of a prompt whose other clauses mention vocal chops is not penalized.
+  const addedStyles = addedGenres(text, original.styles);
+  if (addedStyles.length) problems.push(`it added genres the original didn't have (${addedStyles.slice(0, 4).join(", ")})`);
+  // The vocal share cap (25% Detailed, 15% Tight) holds for AI wording too, measured exactly as the card shows it.
   if (original.plan.vocals?.present !== false) {
-    const cap = lengthWindow(original.plan.length).vocalShare;
-    const share = (t: string) => vocalClauses(t) / Math.max(1, t.length);
-    if (share(text) > Math.max(cap, share(original.styles)) + 0.03) {
-      problems.push(`its vocal description takes ${Math.round(share(text) * 100)}% of the characters (cap ${Math.round(cap * 100)}%)`);
-    }
+    const cap = window.vocalShare;
+    // As the card measures it, plus any vocal clause the original didn't have beside the engine's own vocal sentence.
+    const added = engineVocalPortion(text, original.plan)
+      ? vocalClauses(text.split(/(?<=[.;])\s+/).filter((c) => !original.styles.toLowerCase().includes(c.toLowerCase())).join(" "))
+      : 0;
+    const share = (vocalPortion(text, original.plan) + added) / Math.max(1, text.length);
+    if (share > cap) problems.push(`its vocal description takes ${Math.round(share * 100)}% of the characters (cap ${Math.round(cap * 100)}%)`);
   }
   if (text.toLowerCase() === original.styles.toLowerCase()) problems.push("it is the same as the original");
   return { ok: problems.length === 0, text, problems };
