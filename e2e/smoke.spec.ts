@@ -388,10 +388,12 @@ test("An assistant answer that is exactly the engine's wording shows as the engi
   await page.getByTestId('rephrase').first().click();
   const handoff = page.getByTestId('assistant-handoff').first();
   await handoff.locator('summary').click();
-  await handoff.getByLabel("2. Paste the assistant's answer").fill(original);
+  // Different case only: still the engine's wording (Codex review of #61).
+  await handoff.getByLabel("2. Paste the assistant's answer").fill(original.toLowerCase());
   await handoff.getByRole('button', { name: 'Check Answer' }).click();
   await handoff.getByRole('button', { name: 'Use This Wording' }).click();
   await expect(page.getByTestId('engine-badge').first()).toHaveText('Workbench engine · no AI');
+  await expect(page.getByTestId('prompt-text').first()).toHaveText(original);
   await expect(page.getByTestId('results-ai-status')).toHaveText('No AI Used');
   await page.reload();
   await expect(page.getByTestId('prompt-text').first()).toHaveText(original);

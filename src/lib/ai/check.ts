@@ -98,7 +98,7 @@ export function addedSounds(text: string, original: string): string[] {
 
 /** Common genre words beyond the library's names ("Techno", "Jazz"), so an added style is caught however it is named. */
 const COMMON_GENRES = (
-  "techno|house|trance|jazz|rock|metal|punk|reggae|reggaeton|dancehall|afrobeats?|amapiano|country|folk|blues|gospel|" +
+  "techno|house|trance|jazz|rock|metal|punk|reggae|reggaeton|dancehall|afrobeat|afrobeats|amapiano|country|folk|blues|gospel|" +
   "r&b|rnb|hip hop|rap|disco|funk|soul|ambient|synthwave|vaporwave|drum and bass|dnb|jungle|garage|grime|drill|phonk|" +
   "trap|dubstep|riddim|edm|k-pop|j-pop|pop|latin|salsa|bossa nova|samba|cumbia|ska|emo|grunge|shoegaze|lo-fi|lofi|" +
   "hardstyle|breakbeat|electro|idm|glitch hop|trip hop|orchestral|cinematic score|classical|opera|bluegrass|flamenco|tango"
@@ -111,9 +111,11 @@ const COMMON_GENRES = (
 const AMBIGUOUS_GENRES = new Set(
   ("ambient baile bassline breaks crossbreed drill drone garage gospel grime jersey jungle neuro opium orchestra " +
     "orchestral pop purple rage soul trailer trap wave wonky worship country folk emo latin opera classical rock " +
-    "metal punk funk disco blues electro glitch tango cinematic score house").split(" ")
+    "metal punk funk disco blues electro glitch tango cinematic score house rap").split(" ")
 );
 const GENRE_CONTEXT = "(?:\\s+(?:music|style|styled|tinged|inspired|infused|driven|leaning|flavou?red|laced|genre|influence|influences|influenced|elements?|flavou?r|feel|vibes?|fusion|edge|bounce|energy|track|sound|groove|beats?|rhythms?|production|record|song|cut))";
+
+const GENRE_PREFIX = "\\b(?:inspired by|influenced by|influences? (?:of|from)|elements? of|touch(?:es)? of|hints? of|shades? of|traces? of|nods? to|flavou?rs? of|in the style of|borrowing from|borrows from|a bit of|dose of|splash of|leaning toward|leans toward)\\s+(?:a |an |the |classic |modern |old-school |old school )?";
 
 /** Genre names the rewording has and the original doesn't ("Techno influence."). Tempo numbers are ignored. */
 export function addedGenres(text: string, original: string): string[] {
@@ -123,8 +125,12 @@ export function addedGenres(text: string, original: string): string[] {
   const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   // The answer needs genre context for an ambiguous word; the engine's original only needs the word itself
   // ("House at 124 BPM" already has house, so "House production" adds nothing).
-  const has = (t: string, name: string, needContext: boolean) =>
-    new RegExp(`(?<![a-z0-9&])${esc(name)}${needContext && AMBIGUOUS_GENRES.has(name) ? GENRE_CONTEXT : ""}(?![a-z0-9&])`).test(t);
+  const has = (t: string, name: string, needContext: boolean) => {
+    if (!needContext || !AMBIGUOUS_GENRES.has(name)) return new RegExp(`(?<![a-z0-9&])${esc(name)}(?![a-z0-9&])`).test(t);
+    // Context after the name ("house production", "trap infused") or before it ("inspired by house").
+    return new RegExp(`(?<![a-z0-9&])${esc(name)}${GENRE_CONTEXT}(?![a-z0-9&])`).test(t) ||
+      new RegExp(`${GENRE_PREFIX}${esc(name)}(?![a-z0-9&])`).test(t);
+  };
   // Canonical names and every alias the library recognizes ("ghouse", "drum & bass"), plus common genre words.
   const vocabulary = [...allStyles().flatMap((g) => [g.name, ...(g.aliases ?? [])]), ...COMMON_GENRES]
     .filter((n) => !/\d/.test(n) && n.trim().length > 2)

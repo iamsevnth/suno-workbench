@@ -116,7 +116,7 @@ export function recheckWordings(wordings: Record<number, ActiveWording>, prompts
 }
 
 /** Stored card wordings (Rephrase or an assistant's answer), keeping only well-formed entries. */
-function readWordings(v: unknown): Record<number, ActiveWording> {
+export function readWordings(v: unknown): Record<number, ActiveWording> {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return {};
   const out: Record<number, ActiveWording> = {};
   for (const [k, w] of Object.entries(v as Record<string, unknown>)) {
@@ -125,7 +125,9 @@ function readWordings(v: unknown): Record<number, ActiveWording> {
     const { text, source } = w as Record<string, unknown>;
     const { wording } = w as Record<string, unknown>;
     if (typeof text === "string" && text && (source === "rephrase" || source === "assistant")) {
-      out[i] = { text, source, ...(Number.isInteger(wording) ? { wording: wording as number } : {}) };
+      // Only a rephrase keeps its counter, and only a small positive one: an edited huge value would stall Rephrase.
+      const counter = source === "rephrase" && Number.isSafeInteger(wording) && (wording as number) > 0 && (wording as number) <= 100_000;
+      out[i] = { text, source, ...(counter ? { wording: wording as number } : {}) };
     }
   }
   return out;

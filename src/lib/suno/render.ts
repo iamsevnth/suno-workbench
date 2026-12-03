@@ -85,7 +85,17 @@ function vocalSentence(
     const planned = procs.slice(0, v.detail === "detailed" ? 2 : 1);
     for (const proc of planned) consider({ ...parts, procs: [...parts.procs, proc] }, proc);
   }
-  return `${intro} ${renderVocal(parts)}.`;
+  // The fixed parts alone can be over the vocal share (a long rap identity plus the brief's effects in a Tight
+  // prompt). The cap holds: the shortest opener first, then descriptions that aren't effects, then effects from
+  // the last, then leading adjectives of who sings. Effects the brief asked for are the last thing to go.
+  const fits = (opener: string) => `${opener} ${renderVocal(parts)}.`.length <= budget;
+  if (fits(intro)) return `${intro} ${renderVocal(parts)}.`;
+  const opener = "Vocals center on";
+  parts.procs = parts.procs.filter((p) => VOCAL_EFFECT.test(p) || fits(opener));
+  while (!fits(opener) && parts.procs.length) parts.procs = parts.procs.slice(0, -1);
+  const words = parts.head.split(/\s+/);
+  while (!fits(opener) && words.length > 2) { words.shift(); parts.head = words.join(" "); }
+  return `${opener} ${renderVocal(parts)}.`;
 }
 
 interface VocalParts {

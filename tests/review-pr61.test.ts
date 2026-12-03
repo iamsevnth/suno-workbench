@@ -5,7 +5,7 @@ import { generateStylesPrompts } from "../src/lib/suno/generate.ts";
 import { addedGenres, checkAiRewrite } from "../src/lib/ai/check.ts";
 import { checkAssistantAnswer } from "../src/lib/ai/handoff.ts";
 import { rephrase } from "../src/lib/suno/rephrase.ts";
-import { recheckWordings } from "../src/hooks/useStylesWorkbench.ts";
+import { readWordings, recheckWordings } from "../src/hooks/useStylesWorkbench.ts";
 
 const reorder = (t: string) => t.split(/(?<=\.)\s+/).reverse().join(" ");
 
@@ -121,5 +121,36 @@ describe("PR #61 review", () => {
     const [p] = generateStylesPrompts("house, uplifting, piano", { count: 1, seed: 7 }).prompts;
     assert.match(p.styles, /^House at /);
     assert.deepEqual(addedGenres(p.styles.replace(/^House at/, "House production at"), p.styles), []);
+  });
+
+  it("genre context before an ambiguous name counts; bare \"rap\" as a verb does not; singular Afrobeat counts", () => {
+    const [p] = generateStylesPrompts("melodic dubstep, emotional, female vocals", { count: 1, seed: 7 }).prompts;
+    assert.ok(addedGenres(`${p.styles} Chords inspired by house.`, p.styles).includes("house"));
+    assert.ok(addedGenres(`${p.styles} Elements of trap shape the drums.`, p.styles).includes("trap"));
+    assert.deepEqual(addedGenres(`${p.styles} The vocals rap with sharp cadence.`, p.styles), []);
+    assert.ok(addedGenres(`${p.styles} Rap production on the hook.`, p.styles).includes("rap"));
+    assert.ok(addedGenres(`${p.styles} An Afrobeat groove.`, p.styles).includes("afrobeat"));
+  });
+
+  it("a tempo genre named as context is not a target", () => {
+    const brief = "Reference loop: 138 UKG Dubstep. Target: 142 Bass, dark";
+    const r = generateStylesPrompts(brief, { count: 1, seed: 7 });
+    assert.equal(r.parsed.bpm, 142);
+    assert.ok(!r.parsed.genreNotes?.some((n) => /two tempos/.test(n)), JSON.stringify(r.parsed.genreNotes));
+  });
+
+  it("a stored wording counter must be a small positive integer, and only on a rephrase", () => {
+    const read = readWordings({
+      0: { text: "x", source: "assistant", wording: 7 },
+      1: { text: "y", source: "rephrase", wording: 1e20 },
+      2: { text: "z", source: "rephrase", wording: 3 },
+      3: { text: "w", source: "rephrase", wording: -2 },
+    });
+    assert.deepEqual(read, {
+      0: { text: "x", source: "assistant" },
+      1: { text: "y", source: "rephrase" },
+      2: { text: "z", source: "rephrase", wording: 3 },
+      3: { text: "w", source: "rephrase" },
+    });
   });
 });

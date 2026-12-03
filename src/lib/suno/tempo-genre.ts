@@ -176,9 +176,21 @@ export function briefTempoFromGenre(brief: string): number | undefined {
   return targets.length === 1 ? targets[0] : undefined;
 }
 
-/** Every distinct tempo the brief asks for through genre names (bare 140 is only the name). */
+/**
+ * Every distinct tempo the brief asks for through genre names (bare 140 is only the name). A genre named as
+ * context ("Reference loop: 138 UKG Dubstep", "sampled from 138 Bass", "feels like 142 Bass") is not a target,
+ * the same roles the BPM reader gives "reference loop at 100 BPM".
+ */
 export function briefTempoGenreTargets(brief: string): number[] {
-  return [...new Set(tempoGenreNumbers(brief).filter((x) => x !== TEMPO_WINDOW.home && inTempoWindow(x)))];
+  const targets = findAll(brief)
+    .filter((f) => {
+      const prior = brief.slice(Math.max(0, f.index - 70), f.index).toLowerCase();
+      const context = /\b(?:source|original|reference|sample[sd]?|sampled|loop|stems?|feels? like|perceived|half[- ]?time feel)\b[^.;\n]{0,55}$/.test(prior);
+      return !context;
+    })
+    .map((f) => Number(/(1[34]\d)/.exec(f.match[0])?.[1]))
+    .filter((n) => Number.isFinite(n) && n !== TEMPO_WINDOW.home && inTempoWindow(n));
+  return [...new Set(targets)];
 }
 
 const BPM_ANY = /\b\d{2,3}\s*BPM\b/i;

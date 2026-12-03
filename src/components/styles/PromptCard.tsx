@@ -170,8 +170,8 @@ export default function PromptCard({ prompt, onCopy, sourceText, changedFromFirs
       )}
       {/* An answer that is exactly the engine's wording is the engine's wording again, not an assistant's. */}
       <AssistantHandoff prompt={prompt} styles={view.text} onUse={(text) =>
-        setView(text === prompt.styles
-          ? { text, source: "engine", wording: view.wording, seen: view.seen }
+        setView(text.trim().toLowerCase() === prompt.styles.toLowerCase()
+          ? { text: prompt.styles, source: "engine", wording: view.wording, seen: view.seen }
           : { text, source: "assistant", wording: view.wording, seen: view.seen })} />
 
       <button
