@@ -100,4 +100,20 @@ describe("PR #61 review", () => {
     const bad = checkAssistantAnswer(drifted, shown, engine);
     assert.equal(bad.ok, false);
   });
+
+  it("adjective forms of ambiguous genre names count as added genres", () => {
+    const p = generateStylesPrompts("melodic dubstep, emotional, female vocals", { count: 1, seed: 7 }).prompts[0];
+    for (const [phrase, genre] of [["house-inspired chords", "house"], ["trap-infused drums", "trap"], ["soul-inspired keys", "soul"]] as const) {
+      assert.ok(addedGenres(`${p.styles} With ${phrase}.`, p.styles).includes(genre), phrase);
+    }
+  });
+
+  it("a saved wording whose result the renderer can't read is dropped, not a crash", () => {
+    const [prompt] = generateStylesPrompts("house, uplifting, piano", { count: 1, seed: 7 }).prompts;
+    const good = rephrase(prompt);
+    assert.ok(good);
+    const broken = { ...prompt, plan: { ...prompt.plan, groove: undefined, anchors: undefined, native: undefined } } as unknown as typeof prompt;
+    assert.doesNotThrow(() => recheckWordings({ 0: { text: good.text, source: "rephrase", wording: good.wording }, 1: { text: reorder(prompt.styles), source: "assistant" } }, [broken, broken]));
+    assert.deepEqual(recheckWordings({ 0: { text: good.text, source: "rephrase", wording: good.wording } }, [broken]), {});
+  });
 });

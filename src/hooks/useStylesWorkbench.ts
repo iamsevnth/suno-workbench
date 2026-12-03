@@ -101,9 +101,15 @@ export function recheckWordings(wordings: Record<number, ActiveWording>, prompts
     if (!prompt) continue;
     // A rephrase must be exactly what the engine renders for its wording number; an assistant answer must pass
     // the AI wording checks again.
-    const ok = w.source === "rephrase"
-      ? w.wording != null && w.wording > 0 && renderStyles(prompt.plan, w.wording) === w.text && rephraseAcceptable(w.text, prompt)
-      : (() => { const r = checkAiRewrite(w.text, prompt); return r.ok && r.text === w.text; })();
+    // An older or edited session can hold a plan the renderer can't read: that wording is dropped, never a crash.
+    let ok = false;
+    try {
+      ok = w.source === "rephrase"
+        ? w.wording != null && w.wording > 0 && renderStyles(prompt.plan, w.wording) === w.text && rephraseAcceptable(w.text, prompt)
+        : (() => { const r = checkAiRewrite(w.text, prompt); return r.ok && r.text === w.text; })();
+    } catch {
+      ok = false;
+    }
     if (ok) out[Number(k)] = w;
   }
   return out;

@@ -113,7 +113,7 @@ const AMBIGUOUS_GENRES = new Set(
     "orchestral pop purple rage soul trailer trap wave wonky worship country folk emo latin opera classical rock " +
     "metal punk funk disco blues electro glitch tango cinematic score house").split(" ")
 );
-const GENRE_CONTEXT = "(?:\\s+(?:music|style|styled|tinged|genre|influence|influences|influenced|elements?|flavou?r|feel|vibes?|fusion|edge|bounce|energy|track|sound|groove|beats?|rhythms?|production|record|song|cut))";
+const GENRE_CONTEXT = "(?:\\s+(?:music|style|styled|tinged|inspired|infused|driven|leaning|flavou?red|laced|genre|influence|influences|influenced|elements?|flavou?r|feel|vibes?|fusion|edge|bounce|energy|track|sound|groove|beats?|rhythms?|production|record|song|cut))";
 
 /** Genre names the rewording has and the original doesn't ("Techno influence."). Tempo numbers are ignored. */
 export function addedGenres(text: string, original: string): string[] {
