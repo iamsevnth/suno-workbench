@@ -153,4 +153,23 @@ describe("PR #61 review", () => {
       3: { text: "w", source: "rephrase" },
     });
   });
+  it("a vocal line reworded without vocal keywords still counts toward the cap (native route)", () => {
+    const p = generateStylesPrompts("melodic dubstep, emotional, female vocals", { count: 1, seed: 7, length: "tight" }).prompts[0];
+    assert.ok(p.plan.native);
+    const v = p.plan.native!.sections.vocal![0];
+    assert.ok(p.styles.includes(v));
+    const long = "female lead delivery, pitched and formant-shifted, close and intimate in tone, phrasing stretched across each bar, cadence falling, cut between the bass hits";
+    const answer = p.styles.replace(v, long);
+    assert.ok(answer.length <= 850);
+    const r = checkAiRewrite(answer, p);
+    assert.ok(r.problems.some((x) => /vocal description/.test(x)), r.problems.join("; "));
+  });
+
+  it("a genre named on a musical part is an added genre", () => {
+    assert.deepEqual(addedGenres("House drums: punchy kick.", "Drums: punchy kick."), ["house"]);
+    assert.ok(addedGenres("Trap hats roll over rock guitars.", "Hats roll over guitars.").includes("trap"));
+    assert.ok(addedGenres("Trap hats roll over rock guitars.", "Hats roll over guitars.").includes("rock"));
+    // Ordinary sound-design pairings are not genres.
+    assert.deepEqual(addedGenres("Slap-pop bass under drone pads.", "Slapped bass under droning pads."), []);
+  });
 });

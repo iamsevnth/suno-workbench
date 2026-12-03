@@ -115,7 +115,14 @@ const AMBIGUOUS_GENRES = new Set(
 );
 const GENRE_CONTEXT = "(?:\\s+(?:music|style|styled|tinged|inspired|infused|driven|leaning|flavou?red|laced|genre|influence|influences|influenced|elements?|flavou?r|feel|vibes?|fusion|edge|bounce|energy|track|sound|groove|beats?|rhythms?|production|record|song|cut))";
 
-const GENRE_PREFIX = "\\b(?:inspired by|influenced by|influences? (?:of|from)|elements? of|touch(?:es)? of|hints? of|shades? of|traces? of|nods? to|flavou?rs? of|in the style of|borrowing from|borrows from|a bit of|dose of|splash of|leaning toward|leans toward)\\s+(?:a |an |the |classic |modern |old-school |old school )?";
+/**
+ * A musical part named after a genre ("House drums:", "trap hats", "rock guitars") also marks it as a genre.
+ * Words whose pairing with a part is ordinary sound-design language ("drone pads", "slap-pop bass") are left out.
+ */
+const PART_CONTEXT = "(?:\\s+(?:drums?|kicks?|snares?|hats|hi hats|claps|percussion|groove|chords?|stabs?|bass|basslines?|synths?|keys|piano|organ|guitars?|horns|brass|strings|loops?|breaks?))";
+const NO_PART_CONTEXT = new Set(["pop", "drone", "wave", "wonky", "purple", "score", "rage", "trailer", "breaks", "opium"]);
+
+const GENRE_PREFIX ="\\b(?:inspired by|influenced by|influences? (?:of|from)|elements? of|touch(?:es)? of|hints? of|shades? of|traces? of|nods? to|flavou?rs? of|in the style of|borrowing from|borrows from|a bit of|dose of|splash of|leaning toward|leans toward)\\s+(?:a |an |the |classic |modern |old-school |old school )?";
 
 /** Genre names the rewording has and the original doesn't ("Techno influence."). Tempo numbers are ignored. */
 export function addedGenres(text: string, original: string): string[] {
@@ -128,7 +135,8 @@ export function addedGenres(text: string, original: string): string[] {
   const has = (t: string, name: string, needContext: boolean) => {
     if (!needContext || !AMBIGUOUS_GENRES.has(name)) return new RegExp(`(?<![a-z0-9&])${esc(name)}(?![a-z0-9&])`).test(t);
     // Context after the name ("house production", "trap infused") or before it ("inspired by house").
-    return new RegExp(`(?<![a-z0-9&])${esc(name)}${GENRE_CONTEXT}(?![a-z0-9&])`).test(t) ||
+    const after = NO_PART_CONTEXT.has(name) ? GENRE_CONTEXT : `(?:${GENRE_CONTEXT}|${PART_CONTEXT})`;
+    return new RegExp(`(?<![a-z0-9&])${esc(name)}${after}(?![a-z0-9&])`).test(t) ||
       new RegExp(`${GENRE_PREFIX}${esc(name)}(?![a-z0-9&])`).test(t);
   };
   // Canonical names and every alias the library recognizes ("ghouse", "drum & bass"), plus common genre words.
@@ -142,6 +150,20 @@ export function addedGenres(text: string, original: string): string[] {
     if (has(after, name, true) && !has(before, name, false)) found.push(name);
   }
   return found;
+}
+
+const DELIVERY = /\b(?:deliver(?:y|ies|ed|s)?|cadence|phrasing|phrases|intonation|diction|enunciat\w*|timbre|topline|flow)\b/i;
+const VOICE_OWNER = /\b(?:female|male|feminine|masculine|androgynous|her|his|she|he|mc|emcee|frontwoman|frontman|diva|harmon(?:y|ies|ized|izing)|chant(?:s|ed|ing)?|humm(?:ed|ing))\b/i;
+
+/**
+ * Characters of the clauses that talk about the voice, including those with no vocal keyword: delivery words
+ * tied to a singer ("female lead delivery", "her phrasing", "cadence ... his").
+ */
+function rewordedVocal(text: string): number {
+  return text
+    .split(/(?<=[.;])\s+/)
+    .filter((clause) => vocalClauses(clause) > 0 || (DELIVERY.test(clause) && VOICE_OWNER.test(clause)))
+    .reduce((n, clause) => n + clause.length, 0);
 }
 
 export function checkAiRewrite(raw: string, original: PromptCandidate): AiCheck {
@@ -186,8 +208,12 @@ export function checkAiRewrite(raw: string, original: PromptCandidate): AiCheck 
       const engine = engineVocalText(t, original.plan);
       return vocalClauses(engine ? t.replace(engine, " ") : t);
     };
-    const added = engineVocalText(text, original.plan) ? Math.max(0, outside(text) - outside(original.styles) - 15) : 0;
-    const share = (vocalPortion(text, original.plan) + added) / Math.max(1, text.length);
+    const engineKept = engineVocalText(text, original.plan);
+    const added = engineKept ? Math.max(0, outside(text) - outside(original.styles) - 15) : 0;
+    // When the engine's vocal wording is gone, the voice may be described without any vocal keyword
+    // ("female lead delivery", "cadence falling"), so those clauses are found by what they describe.
+    const measured = engineKept ? vocalPortion(text, original.plan) : Math.max(vocalPortion(text, original.plan), rewordedVocal(text));
+    const share = (measured + added) / Math.max(1, text.length);
     if (share > cap) problems.push(`its vocal description takes ${Math.round(share * 100)}% of the characters (cap ${Math.round(cap * 100)}%)`);
   }
   if (text.toLowerCase() === original.styles.toLowerCase()) problems.push("it is the same as the original");
