@@ -128,7 +128,7 @@ export function sourceLines(sections: SourceSection[]): SourceLine[] {
   const result: SourceLine[] = [];
   const seen = new Set<string>();
   for (const section of sections) {
-    if (!section.id || seen.has(section.id) || !LABELS[section.type]) {
+    if (!section.id || seen.has(section.id) || !ARRANGEMENT_SECTION_TYPES.includes(section.type)) {
       throw new Error("Source sections must have unique IDs and supported types.");
     }
     seen.add(section.id);
@@ -235,7 +235,8 @@ function checkTargets(targets: TargetSection[]): void {
   const ids = new Set<string>();
   let total = 0;
   for (const section of targets) {
-    if (!section.id || ids.has(section.id) || !LABELS[section.type]) throw new Error("Invalid target section.");
+    if (!section || typeof section.id !== "string" || !section.id || ids.has(section.id) ||
+        !ARRANGEMENT_SECTION_TYPES.includes(section.type)) throw new Error("Invalid target section.");
     ids.add(section.id);
     if (section.mode !== "whole" && section.mode !== "chop") throw new Error("Unsupported transformation mode.");
     if (!Number.isInteger(section.bars) || section.bars < 1 || section.bars > 64) {
@@ -400,6 +401,7 @@ export function parseProjectJSON(json: string): ArrangerProject {
   }
   if (project.wholeText.length > 100000) throw new Error("Whole-song input is too large.");
   sourceLines(sec);
+  if (project.mode === "whole") sourceLines(parseWholeSong(project.wholeText));
   const options = project.options as ArrangementOptions;
   if (!Number.isSafeInteger(options.seed) || typeof options.preserveRhyme !== "boolean" ||
       !Number.isFinite(options.targetBpm) || options.targetBpm < 40 || options.targetBpm > 240 ||

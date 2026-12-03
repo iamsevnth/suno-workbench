@@ -146,6 +146,19 @@ describe("v5.2 source-only lyric arrangement", () => {
     assert.throws(() => parseProjectJSON(JSON.stringify({ ...project, options: { ...options, targetBpm: "fast" } })));
     assert.throws(() => parseProjectJSON(JSON.stringify({ ...project, sections: [{ ...chorus, text: 7 }] })));
   });
+  it("validates the whole-song sections that will be rendered after import", () => {
+    const wholeText = Array.from({ length: 80 }, (_, i) => "Section " + (i + 1)).join("\n\n");
+    const project = { version: 1, mode: "whole", wholeText, sections: [], targets: destination, options };
+    assert.deepEqual(parseProjectJSON(JSON.stringify(project)), project);
+    assert.throws(() => parseProjectJSON(JSON.stringify({ ...project, wholeText: wholeText + "\n\nOne more section" })),
+      /80 sections/);
+  });
+  it("accepts only explicit destination types and string IDs", () => {
+    const project = { version: 1, mode: "sections", wholeText: "", sections: [chorus], targets: destination, options };
+    for (const target of [null, { ...destination[0], type: "refrain" }, { ...destination[0], id: 42 }]) {
+      assert.throws(() => parseProjectJSON(JSON.stringify({ ...project, targets: [target] })), /Invalid target section/);
+    }
+  });
   it("keeps estimators explicitly approximate", () => {
     assert.ok(estimatedSyllables("Moving through the midnight") > 0);
     assert.equal(approximateRhymeKey("Let it glow"), approximateRhymeKey("We grow"));
