@@ -7,7 +7,7 @@ import { GENERAL_SUB, NATIVE_SUBS } from "./native/catalog.ts";
 import { labelOf, nativeCovers, nativeHits } from "./native/compose.ts";
 import { NativeRoute, ParsedInput, PromptLength, VocalPreferences } from "./types.ts";
 import { extractConstraintIntent, parseTempoIntent, parseKeyIntent, parseMeterIntent, parseArrangementCues } from "./intent.ts";
-import { briefTempoFromGenre, inTempoWindow, namesTempoGenre, parseFormTempoGenres } from "./tempo-genre.ts";
+import { briefTempoGenreTargets, inTempoWindow, namesTempoGenre, parseFormTempoGenres } from "./tempo-genre.ts";
 
 const COUNT_RE = /(?:generate|make|create|variants?|prompts?)\s*[:=]?\s*(\d{1,2})\b/i;
 const N_FLAG_RE = /(?:^|\s)(?:-n|--count)\s*(\d{1,2})\b/i;
@@ -171,8 +171,15 @@ export function parseUserInput(
   if (countMatch) count = Math.min(12, Math.max(1, parseInt(countMatch[1], 10)));
 
   const tempoIntent = parseTempoIntent(sourceText);
-  // "138 UKG dubstep" with no BPM asks for 138; the genre's own "140" sets nothing (tempo-genre.ts).
-  const bpm = tempoIntent.bpm ?? briefTempoFromGenre(sourceText);
+  // "138 UKG dubstep" with no target BPM asks for 138; the genre's own "140" sets nothing (tempo-genre.ts).
+  // Only a target or range BPM outranks genre-name tempos: a reference loop's or feel BPM is context, and two
+  // conflicting genre tempos are not settled by it.
+  const explicitTarget = tempoIntent.mentions.some((m) => m.role === "target" || m.role === "range");
+  const genreTargets = briefTempoGenreTargets(sourceText);
+  const bpm = explicitTarget ? tempoIntent.bpm
+    : genreTargets.length === 1 ? genreTargets[0]
+    : genreTargets.length > 1 ? undefined
+    : tempoIntent.bpm;
 
   const wantsVariety =
     /\b(variety|various|diverse|surprise|random|wild|explore|anything|something new|mix it up|different genres?|full library)\b/i.test(
@@ -425,6 +432,9 @@ export function parseUserInput(
       ...blend.notes,
       ...(bpm != null && !native ? bpmNotes(genres, bpm) : []),
       ...nativeNotes,
+      ...(!explicitTarget && genreTargets.length > 1
+        ? [`The brief names two tempos through genre names (${genreTargets.join(" and ")}), so neither is assumed; add a BPM to choose one.`]
+        : []),
       ...(bpm != null && !inTempoWindow(bpm) && namesTempoGenre([...finalGenres, text].join(" "))
         ? [`Tempo-named genres ("140 UKG Dubstep", "140 Bass") carry their number only at 135–145 BPM, so at ${bpm} BPM they are written without it ("UKG", "UK bass").`]
         : []),

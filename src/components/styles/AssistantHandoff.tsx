@@ -33,7 +33,7 @@ export default function AssistantHandoff({ prompt: base, styles, onUse }: {
   }
 
   function checkAnswer() {
-    setCheck(answer.trim() ? checkAssistantAnswer(answer, prompt) : { ok: false, text: "", problems: ["paste the assistant's answer first"] });
+    setCheck(answer.trim() ? checkAssistantAnswer(answer, prompt, base) : { ok: false, text: "", problems: ["paste the assistant's answer first"] });
   }
 
   return (

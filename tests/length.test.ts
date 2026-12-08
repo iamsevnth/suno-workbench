@@ -17,6 +17,8 @@ const BRIEFS = [
   "house, uplifting, piano",
   "riddim, instrumental",
   "neo soul, smoky female vocals, Rhodes, brushed drums",
+  // Rap identities plus the brief's effects once filled the whole Tight vocal budget (Codex review of #61).
+  "melodic rap", "autotune rap", "soundcloud rap", "cloud rap", "rage trap",
 ];
 const SEEDS = [1, 7, 42];
 

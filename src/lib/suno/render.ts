@@ -85,7 +85,20 @@ function vocalSentence(
     const planned = procs.slice(0, v.detail === "detailed" ? 2 : 1);
     for (const proc of planned) consider({ ...parts, procs: [...parts.procs, proc] }, proc);
   }
-  return `${intro} ${renderVocal(parts)}.`;
+  // The fixed parts alone can be over the vocal share (a long rap identity plus the brief's effects in a Tight
+  // prompt). The cap holds: the shortest opener first, then descriptions that aren't effects, then effects from
+  // the last, then leading adjectives of who sings. Effects the brief asked for are the last thing to go:
+  // when the brief named them, the leading adjectives of who sings go first.
+  const fits = (opener: string) => `${opener} ${renderVocal(parts)}.`.length <= budget;
+  if (fits(intro)) return `${intro} ${renderVocal(parts)}.`;
+  const opener = "Vocals center on";
+  const words = parts.head.split(/\s+/);
+  const shortenHead = () => { while (!fits(opener) && words.length > 2) { words.shift(); parts.head = words.join(" "); } };
+  if (v.processingFromBrief) shortenHead();
+  if (!v.processingFromBrief) parts.procs = parts.procs.filter((p) => VOCAL_EFFECT.test(p) || fits(opener));
+  while (!fits(opener) && parts.procs.length) parts.procs = parts.procs.slice(0, -1);
+  shortenHead();
+  return `${opener} ${renderVocal(parts)}.`;
 }
 
 interface VocalParts {
@@ -135,14 +148,25 @@ const VOCAL_SENTENCE = /(?:^|(?<=[.!?]\s))(?:Vocal performance features|Lead voc
  */
 export function vocalPortion(styles: string, plan: SonicPlan): number {
   if (plan.vocals.present === false) return 0;
-  const engine = plan.native
-    ? (() => {
-        const v = plan.native.sections.vocal?.[0];
-        return v && styles.toLowerCase().includes(v.toLowerCase()) ? "with ".length + v.length : 0;
-      })()
-    : VOCAL_SENTENCE.exec(styles)?.[0].length ?? 0;
   // Wording the engine didn't write (an AI or assistant answer) is measured by the clauses about the voice.
-  return engine || vocalClauses(styles);
+  return engineVocalPortion(styles, plan) || vocalClauses(styles);
+}
+
+/** The engine's own vocal sentence (or native "with <vocal>" clause) in the text; 0 when it isn't there. */
+export function engineVocalPortion(styles: string, plan: SonicPlan): number {
+  const found = engineVocalText(styles, plan);
+  return found ? (plan.native ? "with ".length + found.length : found.length) : 0;
+}
+
+/** The text of the engine's own vocal sentence (native: the vocal line) as it appears in `styles`, or "". */
+export function engineVocalText(styles: string, plan: SonicPlan): string {
+  if (plan.vocals.present === false) return "";
+  if (plan.native) {
+    const v = plan.native.sections.vocal?.[0];
+    const at = v ? styles.toLowerCase().indexOf(v.toLowerCase()) : -1;
+    return v && at >= 0 ? styles.slice(at, at + v.length) : "";
+  }
+  return VOCAL_SENTENCE.exec(styles)?.[0] ?? "";
 }
 
 const VOCAL_TERMS =

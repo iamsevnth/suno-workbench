@@ -37,14 +37,22 @@ export function rephrase(candidate: PromptCandidate, after = 0, seen: string[] =
   for (let wording = after + 1; wording <= after + ATTEMPTS; wording++) {
     const text = renderStyles(plan, wording);
     if (known.has(text.toLowerCase())) continue;
-    // The selected window's target (975 Detailed, 850 Tight), not only the 1,000-character field limit.
-    const window = lengthWindow(plan.length);
-    if (text.length < window.min || text.length > window.max) continue;
-    if (!criticalGatesPass(validatePrompt(text, plan).hardGates)) continue;
-    if (briefFaithfulness(text, plan) < keep) continue;
-    // The vocal share cap of the chosen length (25% Detailed, 15% Tight) holds for new wording too.
-    if (vocalPortion(text, plan) > lengthWindow(plan.length).vocalShare * text.length) continue;
+    if (!rephraseAcceptable(text, candidate, keep)) continue;
     return { text, wording };
   }
   return null;
+}
+
+/**
+ * The checks a rephrasing must pass: inside the chosen window (975 Detailed, 850 Tight, not only the
+ * 1,000-character field limit), every critical gate, the brief's words kept, and the vocal share cap.
+ * Also used to re-check a rephrasing restored from a saved session.
+ */
+export function rephraseAcceptable(text: string, candidate: PromptCandidate, keep = briefFaithfulness(candidate.styles, candidate.plan)): boolean {
+  const plan = candidate.plan;
+  const window = lengthWindow(plan.length);
+  if (!canRephrase(candidate) || text.length < window.min || text.length > window.max) return false;
+  if (!criticalGatesPass(validatePrompt(text, plan).hardGates)) return false;
+  if (briefFaithfulness(text, plan) < keep) return false;
+  return vocalPortion(text, plan) <= window.vocalShare * text.length;
 }
